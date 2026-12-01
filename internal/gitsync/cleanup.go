@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/gofrs/flock"
 
@@ -50,6 +51,9 @@ func lockSync(vault string) (*flock.Flock, error) {
 	}
 	return lock, nil
 }
+
+// cleanupGrace keeps recently started runs; tests set it to zero.
+var cleanupGrace = 24 * time.Hour
 
 func validOID(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
@@ -138,6 +142,14 @@ func (s *sweep) inspectRun(dir string, result *cleanupEntry) {
 	run, err := readCleanupRun(dir)
 	if err != nil {
 		result.Reason = err.Error()
+		return
+	}
+	// Another session may have just started this run and not edited it yet.
+	if info, err := os.Stat(filepath.Join(dir, "run.json")); err != nil {
+		result.Reason = "could not read run age"
+		return
+	} else if time.Since(info.ModTime()) < cleanupGrace {
+		result.Reason = "run started less than a day ago"
 		return
 	}
 	ref := "refs/heads/sync/" + result.Name

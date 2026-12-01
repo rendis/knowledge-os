@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func syncResult(t *testing.T, v, command string, args ...string) map[string]any {
@@ -492,5 +493,22 @@ func TestPullPreservesUniqueDeletionBeforeRetirementUnlink(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(preserved, removed)); !os.IsNotExist(err) {
 		t.Fatalf("cleanup changed the writer's deletion: %v", err)
+	}
+}
+
+func TestPullKeepsRunStartedByAnotherSession(t *testing.T) {
+	v := vault(t)
+	withOrigin(t, v)
+	syncResult(t, v, "start", "--name", "fresh")
+	cleanupGrace = time.Hour
+	t.Cleanup(func() { cleanupGrace = 0 })
+	pulled := syncResult(t, v, "pull")
+	entries, _ := pulled["cleanup"].([]any)
+	if len(entries) != 1 || entries[0].(map[string]any)["action"] != "kept" {
+		t.Fatalf("a run inside the grace period must be kept: %v", pulled)
+	}
+	dir, _ := git(v, "rev-parse", "--absolute-git-dir")
+	if _, err := os.Stat(filepath.Join(dir, "kos-sync", "fresh", "draft")); err != nil {
+		t.Fatal(err)
 	}
 }
