@@ -52,6 +52,10 @@ Batch note checks with repeated `--note` and add `--read-only` to prevent cache 
 | 5 | **Hand off** | Atomic tasks in a repository worktree for any harness, reconciled back into the case. | `kos handoff` |
 | 6 | **Sync** | An isolated PR draft with gates and a review bound to the exact content. | `kos sync` |
 
+Preview automatic cleanup from a vault with `kos sync pull --vault . --dry-run`. The preview fetches the remote bases and reports each draft and local sync branch in the JSON `cleanup` array. Read `action` and `branch_action` with their reasons. A preview leaves the checkout, drafts and local branches in place.
+
+On a regular `sync start` or `sync pull`, cleanup checks each draft path against the base recorded at the start of the run and the freshly fetched remote base. For a version missing from both endpoints, a matching blob and Git mode at the same path in the intervening remote history also count. A deletion can be covered even when the file was later restored. The JSON reason identifies when cleanup used historical evidence. Extra files beside the draft and its run metadata keep the run on disk. These checks also apply to drafts whose local branch is gone. A local branch can be retired with a covered draft when its head is already in the remote base or its tree passes the same per-path check. The latter also applies to squash merges and can retire a branch with different commit history. A branch with unique content or one checked out in a worktree is preserved.
+
 Click a flow to watch it step by step in [the flow guide](https://rendis.github.io/knowledge-os/) (source in [`docs/flows/`](docs/flows/), published on every push to `main`). In a vault, the agent opens the matching flow when you ask how one works.
 
 ## See it run

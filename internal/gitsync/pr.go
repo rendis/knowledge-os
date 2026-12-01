@@ -39,14 +39,21 @@ func prLocation(o opts) (prRun, error) {
 func (r prRun) draft() string { return filepath.Join(r.dir, "draft") }
 
 func upstream(vault, branch string) (string, error) {
+	if !config.ValidBranch(branch) {
+		return "", fmt.Errorf("invalid remote base branch %q", branch)
+	}
 	ref := "refs/remotes/origin/" + branch
-	if _, err := git(vault, "fetch", "--no-tags", "--no-write-fetch-head", "origin", "+refs/heads/"+branch+":"+ref); err != nil {
+	if _, err := git(vault, "symbolic-ref", "--quiet", "--no-recurse", ref); err == nil {
+		return "", fmt.Errorf("cannot fetch into symbolic tracking ref %s", ref)
+	}
+	// Only refresh this base, even if origin has custom refmaps or pruning enabled.
+	if _, err := git(vault, "fetch", "--refmap=", "--no-prune", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "origin", "+refs/heads/"+branch+":"+ref); err != nil {
 		return "", err
 	}
 	return git(vault, "rev-parse", "--verify", ref+"^{commit}")
 }
 
-func startPR(o opts, out io.Writer) error {
+func startPR(o opts, out io.Writer) (err error) {
 	r, err := prLocation(o)
 	if err != nil {
 		return err
@@ -65,6 +72,14 @@ func startPR(o opts, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	cleanup, err := sweepRuns(o.vault, filepath.Dir(r.dir), map[string]string{r.BaseBranch: r.Base}, o.dryRun)
+	if err != nil {
+		return err
+	}
+	if o.dryRun {
+		return emit(out, map[string]any{"dry_run": true, "base": r.BaseBranch, "base_commit": r.Base, "cleanup": cleanup})
+	}
+	defer cleanup.reportFailure(out, &err)
 	if err := os.MkdirAll(filepath.Dir(r.dir), 0o700); err != nil {
 		return err
 	}
@@ -101,7 +116,7 @@ func startPR(o opts, out io.Writer) error {
 		return err
 	}
 	ready = true
-	return emit(out, map[string]any{"branch": "sync/" + o.name, "base": r.BaseBranch, "base_commit": r.Base, "head": r.Base,
+	return emit(out, map[string]any{"cleanup": cleanup, "branch": "sync/" + o.name, "base": r.BaseBranch, "base_commit": r.Base, "head": r.Base,
 		"draft": r.draft(), "imported": imported, "next": "edit the draft, then sync commit --name " + o.name + " with explicit --path entries"})
 }
 
@@ -117,7 +132,7 @@ func runPR(cmd string, o opts, out io.Writer) error {
 	if err := json.Unmarshal(body, &r); err != nil {
 		return err
 	}
-	if !config.ValidBranch(r.BaseBranch) || len(r.Base) != 40 && len(r.Base) != 64 || strings.Trim(r.Base, "0123456789abcdef") != "" {
+	if !config.ValidBranch(r.BaseBranch) || !validOID(r.Base) {
 		return errors.New("invalid PR sync run base")
 	}
 	if o.base != "" || o.allowNoChange {

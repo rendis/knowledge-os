@@ -27,7 +27,7 @@ import (
 )
 
 const Help = `sync COMMAND --vault PATH [options]
-  start   --name SLUG [--base BRANCH] [--case ID]
+  start   --name SLUG [--base BRANCH] [--case ID] [--dry-run]
                                         With origin: prepare a PR run from origin/main (or
                                         origin/BRANCH) and return an isolated draft directory.
                                         --case imports pending files of one published case.
@@ -44,9 +44,11 @@ const Help = `sync COMMAND --vault PATH [options]
                                         Record no-documentation-change or no-durable-node.
   finish  [--name SLUG]                 Verify and report the exact PR head to push (named run).
                                         Local-only runs fast-forward their base.
-  pull    [--base BRANCH]               Fetch; fast-forward the base when possible. On divergence or
+  pull    [--base BRANCH] [--dry-run]   Fetch; fast-forward the base when possible. On divergence or
                                         on a sync/ branch whose base moved, list the knowledge files
                                         changed on both sides (they need the merged meaning reviewed).
+After fetching, start and pull report local PR cleanup. With --dry-run and an origin,
+they only preview cleanup. Fetching downloads objects and refreshes origin's base tracking refs.
 Publishing to the remote follows the repository's Git policy. All output is JSON.`
 
 const (
@@ -63,7 +65,7 @@ var (
 
 type opts struct {
 	vault, name, base, verdict, reviewer, summary, repo, commit, decision, branch, date, caseID string
-	allowNoChange                                                                               bool
+	allowNoChange, dryRun                                                                       bool
 	head, tree, treeBase, message                                                               string
 	paths                                                                                       []string
 }
@@ -102,6 +104,13 @@ func Run(args []string, out io.Writer) error {
 	fields := map[string]*string{"--vault": &o.vault, "--name": &o.name, "--base": &o.base, "--verdict": &o.verdict, "--reviewer": &o.reviewer,
 		"--summary": &o.summary, "--repo": &o.repo, "--commit": &o.commit, "--decision": &o.decision, "--branch": &o.branch, "--date": &o.date, "--case": &o.caseID, "--head": &o.head, "--message": &o.message}
 	for i := 1; i < len(args); i++ {
+		if args[i] == "--dry-run" {
+			if cmd != "start" && cmd != "pull" {
+				return errors.New("--dry-run is only supported by sync start and pull")
+			}
+			o.dryRun = true
+			continue
+		}
 		if args[i] == "--allow-no-change" {
 			o.allowNoChange = true
 			continue
@@ -129,10 +138,23 @@ func Run(args []string, out io.Writer) error {
 		return e
 	}
 	o.vault, _ = r["vault_root"].(string)
+	startWithOrigin := false
 	if cmd == "start" {
-		if _, err := git(o.vault, "remote", "get-url", "origin"); err == nil {
-			return startPR(o, out)
+		_, err := git(o.vault, "remote", "get-url", "origin")
+		startWithOrigin = err == nil
+		if o.dryRun && !startWithOrigin {
+			return errors.New("sync start --dry-run requires an origin to preview PR cleanup")
 		}
+	}
+	if o.name != "" || cmd == "pull" {
+		lock, err := lockSync(o.vault)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+	}
+	if startWithOrigin {
+		return startPR(o, out)
 	}
 	if o.name != "" && cmd != "start" {
 		return runPR(cmd, o, out)
@@ -1046,10 +1068,29 @@ func filesBetween(vault, from, to string) map[string]bool {
 
 // pull integrates the remote base without merging meaning automatically: fast-forward only;
 // anything else reports the overlapping knowledge files for a rebase and a review.
-func pull(o opts, out io.Writer) error {
-	if _, e := git(o.vault, "fetch", "--quiet", "origin"); e != nil {
-		return e
+func pull(o opts, out io.Writer) (err error) {
+	dir, err := git(o.vault, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
 	}
+	bases := map[string]string{}
+	if o.dryRun {
+		base, err := upstream(o.vault, o.base)
+		if err != nil {
+			return err
+		}
+		bases[o.base] = base
+	} else if _, err := git(o.vault, "fetch", "--quiet", "origin"); err != nil {
+		return err
+	}
+	cleanup, err := sweepRuns(o.vault, filepath.Join(dir, "kos-sync"), bases, o.dryRun)
+	if err != nil {
+		return err
+	}
+	if o.dryRun {
+		return emit(out, map[string]any{"dry_run": true, "base": o.base, "base_commit": bases[o.base], "cleanup": cleanup})
+	}
+	defer cleanup.reportFailure(out, &err)
 	remote := "origin/" + o.base
 	if _, e := git(o.vault, "rev-parse", "--verify", "--quiet", remote); e != nil {
 		return fmt.Errorf("remote base %s not found", remote)
@@ -1064,7 +1105,7 @@ func pull(o opts, out io.Writer) error {
 	}
 	head, _ := git(o.vault, "rev-parse", "HEAD")
 	upstream, _ := git(o.vault, "rev-parse", remote)
-	res := map[string]any{"branch": branch, "base": o.base}
+	res := map[string]any{"cleanup": cleanup, "branch": branch, "base": o.base}
 	switch {
 	case upstream == head || upstream == mb && branch != o.base:
 		res["status"] = "up-to-date"
