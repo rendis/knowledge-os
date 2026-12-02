@@ -17,7 +17,7 @@ type retireEntry struct {
 
 // retireRuns removes lite runs whose candidate is published and whose draft holds
 // nothing the candidate lacks. It runs after a fetch, under the sync lock. Runs with
-// a full legacy draft are left to sync prune. Any doubt keeps the run.
+// a full draft from an older kos are only reported. Any doubt keeps the run.
 func retireRuns(vault, store string) []retireEntry {
 	report := []retireEntry{}
 	entries, err := os.ReadDir(store)
@@ -60,7 +60,7 @@ func retireRun(vault, store, name, parkedHead string, bases map[string]string) (
 		return "kept", "unreadable run metadata"
 	}
 	if r.legacy() {
-		return "kept", "full legacy draft; see sync prune"
+		return "kept", "full draft from a kos version before 0.22.42; check it and delete it by hand"
 	}
 	base, ok := bases[r.BaseBranch]
 	if !ok {

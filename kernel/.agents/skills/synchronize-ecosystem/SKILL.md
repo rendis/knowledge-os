@@ -45,7 +45,7 @@ Obtain separate authority to publish. Start with `<CLI> sync start --vault "<vau
 ## Concurrency and recovery
 
 - Keep one author per named draft. Other work may continue in the live checkout. Unrelated pending or staged files do not enter or block a candidate. Resolve any reported overlap with an active local edit in the same target file before publication.
-- A failed gate or interrupted run leaves the draft and candidate available via `sync status --name <slug>`. A published run is removed by the next `sync start` or `sync pull` once its draft holds nothing new; `sync prune` handles full drafts from older kos versions. Use a new run for a conflicting upstream change. Never force-push.
+- A failed gate or interrupted run leaves the draft and candidate available via `sync status --name <slug>`. A published run is removed by the next `sync start` or `sync pull` once its draft holds nothing new A full draft from a kos version before 0.22.42 is only reported: check it and delete it by hand. Use a new run for a conflicting upstream change. Never force-push.
 - Validate existing published ranges with `sync verify --base <previous remote commit> --allow-no-change`. The kernel ships no CI workflow; the team's CI stays independent of kos.
 - When the source revision changes, redo only its delta and repeat the candidate review.
 

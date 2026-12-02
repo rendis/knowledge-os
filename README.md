@@ -54,7 +54,7 @@ Batch note checks with repeated `--note` and add `--read-only` to prevent cache 
 
 A PR draft holds only the files a run opens: `sync start --path FILE` (repeatable), `sync open --name SLUG --path FILE` later, the acknowledgements file always, or the case directory with `--case`. Read neighbouring notes from the live checkout. `sync commit` refuses a path the run did not open.
 
-After fetching, `sync start` and `sync pull` remove a run and its local branch once the candidate is published and the draft holds nothing the candidate lacks. Full drafts left by older kos versions stay until you run `kos sync prune --vault .` (a preview) and then `kos sync prune --vault . --apply`.
+After fetching, `sync start` and `sync pull` remove a run and its local branch once the candidate is published and the draft holds nothing the candidate lacks. A full draft left by kos before 0.22.42 is only reported; check it and delete it by hand.
 
 `sync pull` also lets a fast-forward through uncommitted files that already equal the incoming version, such as a published case still pending in the live checkout.
 

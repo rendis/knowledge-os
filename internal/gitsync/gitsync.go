@@ -52,8 +52,6 @@ const Help = `sync COMMAND --vault PATH [options]
                                         already match the incoming files are accepted. On divergence or
                                         on a sync/ branch whose base moved, list the knowledge files
                                         changed on both sides (they need the merged meaning reviewed).
-  prune   [--apply]                     Preview, or with --apply remove, full drafts left by older kos
-                                        versions whose content is already published.
 After fetching, start and pull remove PR runs whose candidate is published and fully checkpointed.
 Publishing to the remote follows the repository's Git policy. All output is JSON.`
 
@@ -71,7 +69,7 @@ var (
 
 type opts struct {
 	vault, name, base, verdict, reviewer, summary, repo, commit, decision, branch, date, caseID string
-	allowNoChange, apply                                                                        bool
+	allowNoChange                                                                               bool
 	head, tree, treeBase, message                                                               string
 	paths                                                                                       []string
 }
@@ -110,10 +108,6 @@ func Run(args []string, out io.Writer) error {
 	fields := map[string]*string{"--vault": &o.vault, "--name": &o.name, "--base": &o.base, "--verdict": &o.verdict, "--reviewer": &o.reviewer,
 		"--summary": &o.summary, "--repo": &o.repo, "--commit": &o.commit, "--decision": &o.decision, "--branch": &o.branch, "--date": &o.date, "--case": &o.caseID, "--head": &o.head, "--message": &o.message}
 	for i := 1; i < len(args); i++ {
-		if args[i] == "--apply" && cmd == "prune" {
-			o.apply = true
-			continue
-		}
 		if args[i] == "--allow-no-change" {
 			o.allowNoChange = true
 			continue
@@ -149,7 +143,7 @@ func Run(args []string, out io.Writer) error {
 			return errors.New("--path applies to PR runs; a local-only sync works in the checkout")
 		}
 	}
-	if o.name != "" || cmd == "pull" || cmd == "prune" {
+	if o.name != "" || cmd == "pull" {
 		lock, err := lockSync(o.vault)
 		if err != nil {
 			return err
@@ -197,8 +191,6 @@ func Run(args []string, out io.Writer) error {
 		return finish(o, out)
 	case "pull":
 		return pull(o, out)
-	case "prune":
-		return prune(o, out)
 	}
 	return fmt.Errorf("unknown sync command %q; see sync --help", cmd)
 }
@@ -1217,17 +1209,4 @@ func restoreAccepted(vault, upstream string, paths []string) {
 			_ = os.Remove(filepath.Join(vault, filepath.FromSlash(path)))
 		}
 	}
-}
-
-// prune previews or removes full drafts left by kos versions before lite drafts.
-func prune(o opts, out io.Writer) error {
-	dir, err := git(o.vault, "rev-parse", "--absolute-git-dir")
-	if err != nil {
-		return err
-	}
-	report, err := sweepRuns(o.vault, filepath.Join(dir, "kos-sync"), map[string]string{}, !o.apply)
-	if err != nil {
-		return err
-	}
-	return emit(out, map[string]any{"applied": o.apply, "cleanup": report})
 }

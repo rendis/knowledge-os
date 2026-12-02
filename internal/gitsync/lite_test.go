@@ -9,6 +9,15 @@ import (
 	"testing"
 )
 
+func syncResult(t *testing.T, v, command string, args ...string) map[string]any {
+	t.Helper()
+	res, err := call(t, append([]string{command, "--vault", v}, args...)...)
+	if err != nil {
+		t.Fatalf("sync %s %v: %v (%v)", command, args, err, res)
+	}
+	return res
+}
+
 func draftFiles(t *testing.T, draft string) []string {
 	t.Helper()
 	files := []string{}
@@ -347,5 +356,54 @@ func TestPullUpToDateIgnoresLocalWork(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(v, "10-Sistemas/Sales.md")); string(b) != "local work\n" {
 		t.Fatalf("pull changed local work: %q", b)
+	}
+}
+
+func TestRefusePathsThatDifferOnlyInCase(t *testing.T) {
+	v := vault(t)
+	withOrigin(t, v)
+	for _, path := range []string{"10-sistemas/sales.md", "10-Sistemas/sales.md", "10-sistemas/New.md"} {
+		if _, err := call(t, "start", "--vault", v, "--name", "case-x", "--path", path); err == nil || !strings.Contains(err.Error(), "letter case") {
+			t.Fatalf("start accepted %s next to 10-Sistemas/Sales.md: %v", path, err)
+		}
+	}
+	// A case run opens a prefix; the commit still refuses a case variant.
+	const existing = "investigations/case/notes.md"
+	write(t, v, existing, "# Notes\n")
+	write(t, v, "investigations/case/investigation.md", "# Case\n")
+	run(t, v, "add", "-A")
+	run(t, v, "commit", "-qm", "case")
+	run(t, v, "push", "-q", "origin", "main")
+	write(t, v, "investigations/case/investigation.md", "# Case edited\n")
+	draft := syncResult(t, v, "start", "--name", "case-run", "--case", "case")["draft"].(string)
+	write(t, draft, "investigations/case/Notes.md", "# Other\n")
+	if _, err := call(t, "commit", "--vault", v, "--name", "case-run", "--path", "investigations/case/Notes.md", "--message", "x"); err == nil || !strings.Contains(err.Error(), "letter case") {
+		t.Fatalf("commit accepted a case variant: %v", err)
+	}
+	// The exact name still works.
+	syncResult(t, v, "start", "--name", "exact", "--path", "10-Sistemas/Sales.md")
+}
+
+func TestRetireReportsFullDraftFromOlderKos(t *testing.T) {
+	v := vault(t)
+	withOrigin(t, v)
+	draft := syncResult(t, v, "start", "--name", "old", "--path", "10-Sistemas/Sales.md")["draft"].(string)
+	meta := filepath.Join(filepath.Dir(draft), "run.json")
+	b, err := os.ReadFile(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := strings.Replace(string(b), `,"opened":["90-Meta/.sync-acknowledgements.json","10-Sistemas/Sales.md"]`, "", 1)
+	if legacy == string(b) {
+		t.Fatalf("fixture did not drop opened: %s", b)
+	}
+	if err := os.WriteFile(meta, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if entry := liteEntry(t, syncResult(t, v, "pull"), "old"); entry["action"] != "kept" || !strings.Contains(entry["reason"].(string), "by hand") {
+		t.Fatalf("a full draft from an older kos must be kept and reported: %v", entry)
+	}
+	if _, err := os.Stat(draft); err != nil {
+		t.Fatalf("draft removed: %v", err)
 	}
 }

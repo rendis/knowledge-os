@@ -123,6 +123,9 @@ func startPR(o opts, out io.Writer) (err error) {
 			return err
 		}
 	}
+	if err := caseConflict(o.vault, r.Base, o.paths); err != nil {
+		return err
+	}
 	cleanup := retireRuns(o.vault, filepath.Dir(r.dir))
 	if err := os.MkdirAll(filepath.Dir(r.dir), 0o700); err != nil {
 		return err
@@ -282,6 +285,9 @@ func checkpointPR(o opts, r prRun, out io.Writer) error {
 		if !r.opened(path) {
 			return fmt.Errorf("path %q was not opened in this run; run sync open --name %s --path %q first", path, o.name, path)
 		}
+	}
+	if err := caseConflict(o.vault, o.head, o.paths); err != nil {
+		return err
 	}
 	root, err := os.OpenRoot(r.draft())
 	if err != nil {
@@ -786,6 +792,9 @@ func openPaths(o opts, r prRun, out io.Writer) error {
 		if err := notDirectory(o.vault, o.head, path); err != nil {
 			return err
 		}
+		if err := caseConflict(o.vault, o.head, []string{path}); err != nil {
+			return err
+		}
 		if _, err := os.Lstat(filepath.Join(r.draft(), filepath.FromSlash(path))); !errors.Is(err, fs.ErrNotExist) {
 			// The author already wrote it: register it only if the candidate lacks the
 			// file, so nothing in the candidate is hidden behind the author's version.
@@ -818,6 +827,36 @@ func notDirectory(vault, rev, path string) error {
 		return err
 	} else if strings.HasPrefix(state, "040000 ") {
 		return fmt.Errorf("--path %s is a directory; open each file", path)
+	}
+	return nil
+}
+
+// caseConflict refuses a path, or one of its directories, that differs only in
+// letter case from a different entry in rev, and a path that already has such a
+// variant. On a case-insensitive disk both names are one file, while Git would
+// keep two notes.
+func caseConflict(vault, rev string, paths []string) error {
+	listing, err := gitOutput(vault, "ls-tree", "-r", "-t", "--full-tree", "--name-only", "-z", rev)
+	if err != nil {
+		return err
+	}
+	byFold := map[string][]string{}
+	for _, name := range strings.Split(strings.TrimSuffix(listing, "\x00"), "\x00") {
+		if name != "" {
+			key := strings.ToLower(name)
+			byFold[key] = append(byFold[key], name)
+		}
+	}
+	for _, path := range paths {
+		parts := strings.Split(path, "/")
+		for i := range parts {
+			prefix := strings.Join(parts[:i+1], "/")
+			for _, existing := range byFold[strings.ToLower(prefix)] {
+				if existing != prefix {
+					return fmt.Errorf("--path %s differs only in letter case from %s in the candidate; use the existing name", path, existing)
+				}
+			}
+		}
 	}
 	return nil
 }
