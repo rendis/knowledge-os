@@ -36,7 +36,7 @@ Design decisions are recorded in `docs/adr/`.
 - PR drafts are lite: `run.json` `opened` lists the materialized paths (always the acknowledgements file, or the case directory). `sync commit` refuses an unopened path, because a missing draft file means deletion; `sync open` never overwrites a file already in the draft.
 - `sync start` and `sync pull` retire a lite run only when its candidate is in the fetched base (or every changed path matches the remote tip) and every draft file, and every candidate file under `opened`, matches the candidate byte for byte.
 - `sync prune` owns legacy full drafts (no `opened`): it binds historical proof to the same path in the pinned-to-remote range, including evidence of deletion for missing files. Extra files beside the draft and run metadata keep the run; an empty, unheld case lock under the draft's `.investigations/.locks/` does not.
-- `sync pull` fast-forwards past uncommitted knowledge paths only when each one the fast-forward touches already equals the incoming state (clean-filtered bytes, or a deletion the remote also made).
+- `sync pull` fast-forwards past uncommitted knowledge paths only when each one the fast-forward touches already equals the incoming state (clean-filtered bytes, or a deletion the remote also made). An up-to-date pull ignores local work.
 - PR snapshots preserve the kernel's `.claude/skills` symlink and require links to resolve inside the snapshot.
 - PR snapshots use `filepath.FromSlash` on targets passed to `os.Root.Symlink` so Windows can follow the links.
 - Handoff reconcile marks record the worktree HEAD, which may belong to another task on the branch: a commit counts as imported when the mark reaches it (`merge-base --is-ancestor`), never by matching the task's own commits.

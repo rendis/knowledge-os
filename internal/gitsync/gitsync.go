@@ -1098,8 +1098,10 @@ func pull(o opts, out io.Writer) (err error) {
 		return err
 	}
 	fastForward := branch == o.base && mb == head && upstream != head
+	upToDate := upstream == head || upstream == mb && branch != o.base
 	accepted := []string{}
-	if len(d) > 0 {
+	// Nothing moves when the checkout is up to date, so local work is no obstacle.
+	if len(d) > 0 && !upToDate {
 		if !fastForward {
 			return fmt.Errorf("uncommitted knowledge changes %v: commit them on a sync/ branch first", d)
 		}
@@ -1110,7 +1112,7 @@ func pull(o opts, out io.Writer) (err error) {
 	}
 	res := map[string]any{"cleanup": cleanup, "branch": branch, "base": o.base}
 	switch {
-	case upstream == head || upstream == mb && branch != o.base:
+	case upToDate:
 		res["status"] = "up-to-date"
 	case fastForward:
 		if _, e := git(o.vault, "merge", "--ff-only", remote); e != nil {

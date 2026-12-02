@@ -336,3 +336,16 @@ func resumeRetirement(t *testing.T, branchGone bool) {
 		t.Fatalf("parked run remains: %v", err)
 	}
 }
+
+func TestPullUpToDateIgnoresLocalWork(t *testing.T) {
+	v := vault(t)
+	withOrigin(t, v)
+	write(t, v, "10-Sistemas/Sales.md", "local work\n")
+	write(t, v, "investigations/case/investigation.md", "# Pending\n")
+	if res := syncResult(t, v, "pull"); res["status"] != "up-to-date" {
+		t.Fatalf("an up-to-date pull must succeed with local work: %v", res)
+	}
+	if b, _ := os.ReadFile(filepath.Join(v, "10-Sistemas/Sales.md")); string(b) != "local work\n" {
+		t.Fatalf("pull changed local work: %q", b)
+	}
+}
