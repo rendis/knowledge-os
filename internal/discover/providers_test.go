@@ -2,6 +2,7 @@ package discover
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -431,5 +432,33 @@ func TestAnEmptyListingDoesNotProveAccess(t *testing.T) {
 	fakeCLI(t, map[string]string{"gcloud": `[]`, "bq ls": `[]`}, nil)
 	if s := providers["gcp"].capture("acme-orders-prd"); s.Status != "ok" {
 		t.Fatalf("an empty scope everyone can read is ok: %s %v", s.Status, s.Kinds)
+	}
+}
+
+func TestStoredEntriesKeepNoRawValue(t *testing.T) {
+	vault := t.TempDir()
+	write(t, vault, storeRel, `{"schema":1,"dependencies":{},"config_keys":{},"config_entries":{
+		"api_url||||https://api.example.test:8088/ObtenerDatos":{"choice":"http_endpoint","confidence":0.9,"source":"agent","at":"2026-11-05"}}}`)
+	st, e := loadStore(vault)
+	if e != nil || st.migrated != 1 {
+		t.Fatalf("a raw entry key must be migrated: %v %+v", e, st)
+	}
+	id := entryFingerprint("api_url||||https://api.example.test:8088/ObtenerDatos")
+	if j, ok := st.ConfigValues[id]; !ok || j.Choice != "http_endpoint" {
+		t.Fatalf("the judgment must survive under its fingerprint: %+v", st.ConfigValues)
+	}
+	if e := st.save(vault); e != nil {
+		t.Fatal(e)
+	}
+	b, _ := os.ReadFile(filepath.Join(vault, storeRel))
+	if strings.Contains(string(b), "example.test") || strings.Contains(string(b), "api_url") {
+		t.Fatalf("the saved store still holds the raw entry: %s", b)
+	}
+	if e := ValidateState(vault); e != nil {
+		t.Fatal(e)
+	}
+	again, e := loadStore(vault)
+	if e != nil || again.migrated != 0 || len(again.ConfigValues) != 1 {
+		t.Fatalf("a migrated store must load unchanged: %v %+v", e, again)
 	}
 }

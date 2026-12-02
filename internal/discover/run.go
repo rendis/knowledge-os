@@ -303,7 +303,7 @@ func runDiscovery(o options, out io.Writer) error {
 	if e != nil {
 		return e
 	}
-	if st.dropped > 0 && !o.readOnly {
+	if (st.dropped > 0 || st.migrated > 0) && !o.readOnly {
 		if e := st.save(o.vault); e != nil {
 			return e
 		}

@@ -27,6 +27,7 @@ type store struct {
 	ConfigKeys   map[string]judgment `json:"config_keys"`
 	ConfigValues map[string]judgment `json:"config_entries"`
 	dropped      int
+	migrated     int
 }
 
 func loadStore(vault string) (*store, error) {
@@ -47,7 +48,20 @@ func loadStore(vault string) (*store, error) {
 		}
 	}
 	s.dropCredentials()
+	s.fingerprintEntries()
 	return s, nil
+}
+
+// fingerprintEntries rekeys judgments stored by older versions under the raw
+// key|parent|context||value to the fingerprint entryID uses now.
+func (s *store) fingerprintEntries() {
+	for id, j := range s.ConfigValues {
+		if strings.Contains(id, "||") {
+			delete(s.ConfigValues, id)
+			s.ConfigValues[entryFingerprint(id)] = j
+			s.migrated++
+		}
+	}
 }
 
 // dropCredentials removes judgments recorded for entries whose value is a credential, so a store written

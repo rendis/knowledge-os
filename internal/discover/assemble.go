@@ -1,6 +1,8 @@
 package discover
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -114,7 +116,15 @@ func keySignature(e entry) string {
 	return strings.ToLower(e.Key) + "|" + parent + "|" + ctx
 }
 
-func entryID(e entry) string { return keySignature(e) + "||" + e.Value }
+// entryID names a configuration entry by a fingerprint of its key and value. The value
+// itself is never written to the vault: a raw value copied from a source repository can be
+// sensitive, and a URL next to a key name reads as a credential to secret scanners.
+func entryID(e entry) string { return entryFingerprint(keySignature(e) + "||" + e.Value) }
+
+func entryFingerprint(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:8])
+}
 
 // repositoryIndex is what repository discovery reads from the vault and its source roots: the cell's
 // branch policy, its repository notes and every checkout that is not the vault itself.
