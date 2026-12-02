@@ -26,29 +26,33 @@ func retireRuns(vault, store string) []retireEntry {
 	}
 	bases := map[string]string{}
 	for _, entry := range entries {
-		name, parked := strings.CutPrefix(entry.Name(), parkedPrefix)
+		name, parkedHead := entry.Name(), ""
+		if rest, ok := strings.CutPrefix(name, parkedPrefix); ok {
+			parkedHead, name, _ = strings.Cut(rest, "-")
+			if !validOID(parkedHead) {
+				continue
+			}
+		}
 		if !entry.IsDir() || !slugRE.MatchString(name) {
 			continue
 		}
-		action, reason := retireRun(vault, store, name, parked, bases)
+		action, reason := retireRun(vault, store, name, parkedHead, bases)
 		report = append(report, retireEntry{name, action, reason})
 	}
 	return report
 }
 
 // parkedPrefix marks a run moved out of its live path while it is retired, so a
-// command that opens the run by name cannot write into it. An interrupted
-// retirement resumes from the parked directory with the same checks.
+// command that opens the run by name cannot write into it. The parked name
+// (.retiring-<head>-<name>) records the candidate, so an interrupted retirement
+// resumes with the same checks even after its branch was deleted.
 const parkedPrefix = ".retiring-"
 
-func retireRun(vault, store, name string, parked bool, bases map[string]string) (string, string) {
-	live, park := filepath.Join(store, name), filepath.Join(store, parkedPrefix+name)
+func retireRun(vault, store, name, parkedHead string, bases map[string]string) (string, string) {
+	live := filepath.Join(store, name)
 	dir := live
-	if parked {
-		dir = park
-		if _, err := os.Lstat(live); !errors.Is(err, fs.ErrNotExist) {
-			return "kept", "a new run reuses this name; parked copy left in place"
-		}
+	if parkedHead != "" {
+		dir = filepath.Join(store, parkedPrefix+parkedHead+"-"+name)
 	}
 	var r prRun
 	body, err := os.ReadFile(filepath.Join(dir, "run.json"))
@@ -68,14 +72,24 @@ func retireRun(vault, store, name string, parked bool, bases map[string]string) 
 	}
 	ref := "refs/heads/sync/" + name
 	details, err := gitOutput(vault, "for-each-ref", "--format=%(objectname)%00%(worktreepath)", ref)
-	fields := strings.Split(strings.TrimSuffix(details, "\n"), "\x00")
-	if err != nil || len(fields) != 2 || !validOID(fields[0]) {
+	if err != nil {
+		return "kept", "could not read the candidate branch"
+	}
+	head, hasRef := parkedHead, details != ""
+	if hasRef {
+		fields := strings.Split(strings.TrimSuffix(details, "\n"), "\x00")
+		switch {
+		case len(fields) != 2 || !validOID(fields[0]):
+			return "kept", "candidate branch unreadable"
+		case fields[1] != "":
+			return "kept", "candidate branch is checked out in a worktree"
+		case parkedHead != "" && fields[0] != parkedHead:
+			return "kept", "branch reused since the run was parked; parked copy left in place"
+		}
+		head = fields[0]
+	} else if parkedHead == "" {
 		return "kept", "candidate branch missing"
 	}
-	if fields[1] != "" {
-		return "kept", "candidate branch is checked out in a worktree"
-	}
-	head := fields[0]
 	if head == r.Base {
 		return "kept", "no checkpoint yet"
 	}
@@ -85,7 +99,11 @@ func retireRun(vault, store, name string, parked bool, bases map[string]string) 
 	if reason := draftPending(vault, head, filepath.Join(dir, "draft"), r.Opened); reason != "" {
 		return restore(dir, live, reason)
 	}
-	if !parked {
+	if parkedHead == "" {
+		park := filepath.Join(store, parkedPrefix+head+"-"+name)
+		if _, err := os.Lstat(park); !errors.Is(err, fs.ErrNotExist) {
+			return "kept", "a previous retirement of this candidate is pending"
+		}
 		if err := os.Rename(live, park); err != nil {
 			return "kept", "could not park the run for removal"
 		}
@@ -95,8 +113,10 @@ func retireRun(vault, store, name string, parked bool, bases map[string]string) 
 			return restore(dir, live, reason)
 		}
 	}
-	if _, err := git(vault, "update-ref", "--no-deref", "-d", ref, head); err != nil {
-		return restore(dir, live, "candidate branch moved")
+	if hasRef {
+		if _, err := git(vault, "update-ref", "--no-deref", "-d", ref, head); err != nil {
+			return restore(dir, live, "candidate branch moved")
+		}
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return "incomplete", "branch removed; parked draft could not be removed"
@@ -105,7 +125,7 @@ func retireRun(vault, store, name string, parked bool, bases map[string]string) 
 }
 
 func restore(dir, live, reason string) (string, string) {
-	if dir != live {
+	if _, err := os.Lstat(live); dir != live && errors.Is(err, fs.ErrNotExist) {
 		if err := os.Rename(dir, live); err != nil {
 			return "kept", reason + "; left parked as " + filepath.Base(dir)
 		}

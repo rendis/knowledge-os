@@ -309,14 +309,25 @@ func TestOpenRegistersNewAuthorFileAndRejectsDirectories(t *testing.T) {
 }
 
 func TestPullResumesInterruptedRetirement(t *testing.T) {
+	for _, branchGone := range []bool{false, true} {
+		t.Run(map[bool]string{false: "branch-present", true: "branch-deleted"}[branchGone], func(t *testing.T) {
+			resumeRetirement(t, branchGone)
+		})
+	}
+}
+
+func resumeRetirement(t *testing.T, branchGone bool) {
 	v := vault(t)
 	origin := withOrigin(t, v)
 	const note = "10-Sistemas/Sales.md"
-	draft, _ := publishLite(t, v, origin, "park", note, "---\ntipo: sistema\n---\n# Sales\n\nVentas.\n", "merge")
+	draft, head := publishLite(t, v, origin, "park", note, "---\ntipo: sistema\n---\n# Sales\n\nVentas.\n", "merge")
 	runDir := filepath.Dir(draft)
-	parked := filepath.Join(filepath.Dir(runDir), parkedPrefix+"park")
+	parked := filepath.Join(filepath.Dir(runDir), parkedPrefix+head+"-park")
 	if err := os.Rename(runDir, parked); err != nil {
 		t.Fatal(err)
+	}
+	if branchGone {
+		run(t, v, "update-ref", "-d", "refs/heads/sync/park")
 	}
 	if entry := liteEntry(t, syncResult(t, v, "pull"), "park"); entry["action"] != "deleted" {
 		t.Fatalf("an interrupted retirement must resume: %v", entry)

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -779,7 +780,7 @@ func openPaths(o opts, r prRun, out io.Writer) error {
 		if !r.allows(path, false) {
 			return fmt.Errorf("cannot open path %q in this run", path)
 		}
-		if r.opened(path) {
+		if r.opened(path) || slices.Contains(added, path) || slices.Contains(registered, path) {
 			continue
 		}
 		if err := notDirectory(o.vault, o.head, path); err != nil {
