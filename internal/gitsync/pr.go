@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"knowledge-os/internal/config"
 )
@@ -123,7 +124,9 @@ func startPR(o opts, out io.Writer) (err error) {
 			return err
 		}
 	}
-	if err := caseConflict(o.vault, r.Base, o.paths); err != nil {
+	// The acknowledgements file or the case directory is opened too.
+	checked := append(append([]string{}, o.paths...), strings.TrimSuffix(r.Opened[0], "/"))
+	if err := caseConflict(o.vault, r.Base, checked); err != nil {
 		return err
 	}
 	cleanup := retireRuns(o.vault, filepath.Dir(r.dir))
@@ -792,9 +795,6 @@ func openPaths(o opts, r prRun, out io.Writer) error {
 		if err := notDirectory(o.vault, o.head, path); err != nil {
 			return err
 		}
-		if err := caseConflict(o.vault, o.head, []string{path}); err != nil {
-			return err
-		}
 		if _, err := os.Lstat(filepath.Join(r.draft(), filepath.FromSlash(path))); !errors.Is(err, fs.ErrNotExist) {
 			// The author already wrote it: register it only if the candidate lacks the
 			// file, so nothing in the candidate is hidden behind the author's version.
@@ -805,6 +805,9 @@ func openPaths(o opts, r prRun, out io.Writer) error {
 			continue
 		}
 		added = append(added, path)
+	}
+	if err := caseConflict(o.vault, o.head, append(append([]string{}, added...), registered...)); err != nil {
+		return err
 	}
 	if len(added)+len(registered) > 0 {
 		// exportCommit with no paths would write the whole tree.
@@ -840,10 +843,13 @@ func caseConflict(vault, rev string, paths []string) error {
 	if err != nil {
 		return err
 	}
+	if len(paths) == 0 {
+		return nil
+	}
 	byFold := map[string][]string{}
 	for _, name := range strings.Split(strings.TrimSuffix(listing, "\x00"), "\x00") {
 		if name != "" {
-			key := strings.ToLower(name)
+			key := foldKey(name)
 			byFold[key] = append(byFold[key], name)
 		}
 	}
@@ -851,12 +857,26 @@ func caseConflict(vault, rev string, paths []string) error {
 		parts := strings.Split(path, "/")
 		for i := range parts {
 			prefix := strings.Join(parts[:i+1], "/")
-			for _, existing := range byFold[strings.ToLower(prefix)] {
+			for _, existing := range byFold[foldKey(prefix)] {
 				if existing != prefix {
-					return fmt.Errorf("--path %s differs only in letter case from %s in the candidate; use the existing name", path, existing)
+					return fmt.Errorf("--path %s differs only in letter case from %s in the candidate; use the existing name, or to rename it commit the deletion of %s first and then open the new name", path, existing, existing)
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// foldKey maps each rune to the smallest rune of its simple case-folding orbit,
+// the equivalence strings.EqualFold uses (so 'İ' does not collide with 'i').
+func foldKey(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		low := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			low = min(low, f)
+		}
+		b.WriteRune(low)
+	}
+	return b.String()
 }

@@ -407,3 +407,21 @@ func TestRetireReportsFullDraftFromOlderKos(t *testing.T) {
 		t.Fatalf("draft removed: %v", err)
 	}
 }
+
+func TestCaseCheckCoversCaseDirectoryAndFolding(t *testing.T) {
+	if foldKey("İndice") == foldKey("indice") {
+		t.Fatal("dotted capital I must not fold to plain i")
+	}
+	if foldKey("Sales") != foldKey("sALES") || foldKey("\u212Aey") != foldKey("key") {
+		t.Fatal("simple case folding must match EqualFold")
+	}
+	v := vault(t)
+	write(t, v, "investigations/Case/investigation.md", "# Case\n")
+	run(t, v, "add", "-A")
+	run(t, v, "commit", "-qm", "upper case dir")
+	withOrigin(t, v)
+	write(t, v, "investigations/case/investigation.md", "# lower\n")
+	if _, err := call(t, "start", "--vault", v, "--name", "lower-case", "--case", "case"); err == nil || !strings.Contains(err.Error(), "letter case") {
+		t.Fatalf("start accepted a case directory that differs only in letter case: %v", err)
+	}
+}
