@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -26,13 +25,6 @@ type cleanupEntry struct {
 }
 
 type cleanupReport []cleanupEntry
-
-// A later start or fast-forward can fail after a successful sweep.
-func (report cleanupReport) reportFailure(out io.Writer, result *error) {
-	if *result != nil {
-		_ = emit(out, map[string]any{"cleanup": report, "error": (*result).Error()})
-	}
-}
 
 // Keep concurrent kos commands from checkpointing, reusing a name or sweeping
 // a run while another command owns it. The OS releases the lock on process exit.

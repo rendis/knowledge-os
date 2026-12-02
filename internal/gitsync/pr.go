@@ -117,6 +117,11 @@ func startPR(o opts, out io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
+	for _, path := range o.paths {
+		if err := notDirectory(o.vault, r.Base, path); err != nil {
+			return err
+		}
+	}
 	cleanup := retireRuns(o.vault, filepath.Dir(r.dir))
 	if err := os.MkdirAll(filepath.Dir(r.dir), 0o700); err != nil {
 		return err
@@ -769,7 +774,7 @@ func openPaths(o opts, r prRun, out io.Writer) error {
 	if r.legacy() {
 		return errors.New("this run has a full draft; every path is already open")
 	}
-	added := []string{}
+	added, registered := []string{}, []string{}
 	for _, path := range o.paths {
 		if !r.allows(path, false) {
 			return fmt.Errorf("cannot open path %q in this run", path)
@@ -777,19 +782,41 @@ func openPaths(o opts, r prRun, out io.Writer) error {
 		if r.opened(path) {
 			continue
 		}
+		if err := notDirectory(o.vault, o.head, path); err != nil {
+			return err
+		}
 		if _, err := os.Lstat(filepath.Join(r.draft(), filepath.FromSlash(path))); !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("draft already has %s but it was not opened; move it aside and retry", path)
+			// The author already wrote it: register it only if the candidate lacks the
+			// file, so nothing in the candidate is hidden behind the author's version.
+			if state, err := blobState(o.vault, o.head, path); err != nil || state != "" {
+				return fmt.Errorf("draft already has %s, which differs from or shadows the candidate; move it aside and retry", path)
+			}
+			registered = append(registered, path)
+			continue
 		}
 		added = append(added, path)
 	}
-	if len(added) > 0 {
-		if err := exportCommit(o.vault, o.head, r.draft(), added...); err != nil {
-			return err
+	if len(added)+len(registered) > 0 {
+		// exportCommit with no paths would write the whole tree.
+		if len(added) > 0 {
+			if err := exportCommit(o.vault, o.head, r.draft(), added...); err != nil {
+				return err
+			}
 		}
+		added = append(added, registered...)
 		r.Opened = append(r.Opened, added...)
 		if err := r.save(); err != nil {
 			return err
 		}
 	}
 	return emit(out, map[string]any{"opened": r.Opened, "added": added, "draft": r.draft()})
+}
+
+func notDirectory(vault, rev, path string) error {
+	if state, err := blobState(vault, rev, path); err != nil {
+		return err
+	} else if strings.HasPrefix(state, "040000 ") {
+		return fmt.Errorf("--path %s is a directory; open each file", path)
+	}
+	return nil
 }

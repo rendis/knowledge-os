@@ -26,16 +26,30 @@ func retireRuns(vault, store string) []retireEntry {
 	}
 	bases := map[string]string{}
 	for _, entry := range entries {
-		if !entry.IsDir() || !slugRE.MatchString(entry.Name()) {
+		name, parked := strings.CutPrefix(entry.Name(), parkedPrefix)
+		if !entry.IsDir() || !slugRE.MatchString(name) {
 			continue
 		}
-		action, reason := retireRun(vault, filepath.Join(store, entry.Name()), entry.Name(), bases)
-		report = append(report, retireEntry{entry.Name(), action, reason})
+		action, reason := retireRun(vault, store, name, parked, bases)
+		report = append(report, retireEntry{name, action, reason})
 	}
 	return report
 }
 
-func retireRun(vault, dir, name string, bases map[string]string) (string, string) {
+// parkedPrefix marks a run moved out of its live path while it is retired, so a
+// command that opens the run by name cannot write into it. An interrupted
+// retirement resumes from the parked directory with the same checks.
+const parkedPrefix = ".retiring-"
+
+func retireRun(vault, store, name string, parked bool, bases map[string]string) (string, string) {
+	live, park := filepath.Join(store, name), filepath.Join(store, parkedPrefix+name)
+	dir := live
+	if parked {
+		dir = park
+		if _, err := os.Lstat(live); !errors.Is(err, fs.ErrNotExist) {
+			return "kept", "a new run reuses this name; parked copy left in place"
+		}
+	}
 	var r prRun
 	body, err := os.ReadFile(filepath.Join(dir, "run.json"))
 	if err != nil || json.Unmarshal(body, &r) != nil || !validOID(r.Base) {
@@ -53,10 +67,15 @@ func retireRun(vault, dir, name string, bases map[string]string) (string, string
 		return "kept", "remote base unavailable"
 	}
 	ref := "refs/heads/sync/" + name
-	head, err := git(vault, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
-	if err != nil || head == "" {
+	details, err := gitOutput(vault, "for-each-ref", "--format=%(objectname)%00%(worktreepath)", ref)
+	fields := strings.Split(strings.TrimSuffix(details, "\n"), "\x00")
+	if err != nil || len(fields) != 2 || !validOID(fields[0]) {
 		return "kept", "candidate branch missing"
 	}
+	if fields[1] != "" {
+		return "kept", "candidate branch is checked out in a worktree"
+	}
+	head := fields[0]
 	if head == r.Base {
 		return "kept", "no checkpoint yet"
 	}
@@ -64,15 +83,34 @@ func retireRun(vault, dir, name string, bases map[string]string) (string, string
 		return "kept", "candidate not in the remote base"
 	}
 	if reason := draftPending(vault, head, filepath.Join(dir, "draft"), r.Opened); reason != "" {
-		return "kept", reason
+		return restore(dir, live, reason)
+	}
+	if !parked {
+		if err := os.Rename(live, park); err != nil {
+			return "kept", "could not park the run for removal"
+		}
+		dir = park
+		// Re-check after parking: a write that landed before the move is kept.
+		if reason := draftPending(vault, head, filepath.Join(dir, "draft"), r.Opened); reason != "" {
+			return restore(dir, live, reason)
+		}
 	}
 	if _, err := git(vault, "update-ref", "--no-deref", "-d", ref, head); err != nil {
-		return "kept", "candidate branch moved"
+		return restore(dir, live, "candidate branch moved")
 	}
 	if err := os.RemoveAll(dir); err != nil {
-		return "incomplete", "branch removed; draft directory could not be removed"
+		return "incomplete", "branch removed; parked draft could not be removed"
 	}
 	return "deleted", "candidate published and draft fully checkpointed"
+}
+
+func restore(dir, live, reason string) (string, string) {
+	if dir != live {
+		if err := os.Rename(dir, live); err != nil {
+			return "kept", reason + "; left parked as " + filepath.Base(dir)
+		}
+	}
+	return "kept", reason
 }
 
 // published: the candidate is in the remote base, or every path it changed has the
@@ -86,13 +124,27 @@ func published(vault, pinned, head, base string) bool {
 		return false
 	}
 	for _, path := range paths {
-		want, _ := git(vault, "rev-parse", "--verify", "--quiet", head+":"+path)
-		got, _ := git(vault, "rev-parse", "--verify", "--quiet", base+":"+path)
-		if want != got {
+		want, err1 := blobState(vault, head, path)
+		got, err2 := blobState(vault, base, path)
+		if err1 != nil || err2 != nil || want != got {
 			return false
 		}
 	}
 	return true
+}
+
+// blobState returns "mode oid" for a path, "" when the commit lacks it, or an
+// error when Git cannot answer; a failure never counts as a match.
+func blobState(vault, rev, path string) (string, error) {
+	out, err := gitOutput(vault, "--literal-pathspecs", "ls-tree", "--full-tree", rev, "--", path)
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Fields(strings.SplitN(out, "\t", 2)[0])
+	if len(fields) == 3 {
+		return fields[0] + " " + fields[2], nil
+	}
+	return "", nil
 }
 
 // draftPending reports a draft file whose bytes differ from the candidate, or any

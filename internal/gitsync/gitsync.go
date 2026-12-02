@@ -1153,9 +1153,22 @@ func acceptPublished(vault, head, upstream string, dirtyPaths []string) ([]strin
 	for _, path := range changed {
 		incoming[path] = true
 	}
+	files, err := pendingFiles(vault)
+	if err != nil {
+		return nil, err
+	}
+	staged := map[string]bool{}
+	for _, file := range files {
+		staged[file.path] = staged[file.path] || file.staged
+	}
 	accept, refuse := []string{}, []string{}
 	for _, path := range dirtyPaths {
 		if !incoming[path] {
+			continue
+		}
+		// Resetting a staged path would discard its index content.
+		if staged[path] {
+			refuse = append(refuse, path)
 			continue
 		}
 		want, _ := git(vault, "rev-parse", "--verify", "--quiet", upstream+":"+path)
@@ -1179,7 +1192,7 @@ func acceptPublished(vault, head, upstream string, dirtyPaths []string) ([]strin
 		}
 	}
 	if len(refuse) > 0 {
-		return nil, fmt.Errorf("uncommitted knowledge changes %v differ from the incoming files: commit them on a sync/ branch first", refuse)
+		return nil, fmt.Errorf("uncommitted knowledge changes %v differ from the incoming files or are staged: commit them on a sync/ branch first", refuse)
 	}
 	for _, path := range accept {
 		if _, err := git(vault, "cat-file", "-e", head+":"+path); err == nil {

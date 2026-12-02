@@ -232,3 +232,96 @@ func TestPullRefusesLocalEditsThatDifferFromIncoming(t *testing.T) {
 		t.Fatalf("refused pull changed the local edit: %q", b)
 	}
 }
+
+func TestPullRefusesStagedPathsEvenWhenWorktreeMatches(t *testing.T) {
+	for _, tc := range []string{"modified", "added"} {
+		t.Run(tc, func(t *testing.T) {
+			v := vault(t)
+			origin := withOrigin(t, v)
+			note := "10-Sistemas/Sales.md"
+			if tc == "added" {
+				note = "10-Sistemas/New.md"
+			}
+			const incoming = "---\ntipo: sistema\n---\n# Incoming\n"
+			writer := t.TempDir()
+			run(t, writer, "clone", "-q", origin, ".")
+			run(t, writer, "config", "user.name", "w")
+			run(t, writer, "config", "user.email", "w@w")
+			write(t, writer, note, incoming)
+			run(t, writer, "add", "-A")
+			run(t, writer, "commit", "-qm", "remote")
+			run(t, writer, "push", "-q", "origin", "main")
+			if tc == "modified" {
+				write(t, v, note, "staged work\n")
+				run(t, v, "add", "--", note)
+			}
+			write(t, v, note, incoming)
+			if tc == "added" {
+				run(t, v, "add", "--", note)
+			}
+			index, _ := git(v, "ls-files", "-s", "--", note)
+			if _, err := call(t, "pull", "--vault", v); err == nil || !strings.Contains(err.Error(), "staged") {
+				t.Fatalf("a staged path must refuse the pull: %v", err)
+			}
+			if after, _ := git(v, "ls-files", "-s", "--", note); after != index {
+				t.Fatalf("refused pull changed the index: %q -> %q", index, after)
+			}
+		})
+	}
+}
+
+func TestRetireKeepsBranchCheckedOutInWorktree(t *testing.T) {
+	v := vault(t)
+	origin := withOrigin(t, v)
+	const note = "10-Sistemas/Sales.md"
+	draft, head := publishLite(t, v, origin, "wt", note, "---\ntipo: sistema\n---\n# Sales\n\nVentas.\n", "merge")
+	linked := filepath.Join(t.TempDir(), "linked")
+	run(t, v, "worktree", "add", "-q", linked, "sync/wt")
+	res := syncResult(t, v, "pull")
+	if entry := liteEntry(t, res, "wt"); entry["action"] != "kept" {
+		t.Fatalf("a branch checked out in a worktree must be kept: %v", entry)
+	}
+	if got, _ := git(v, "rev-parse", "refs/heads/sync/wt"); got != head {
+		t.Fatalf("branch moved: %q", got)
+	}
+	if _, err := os.Stat(draft); err != nil {
+		t.Fatalf("draft removed: %v", err)
+	}
+}
+
+func TestOpenRegistersNewAuthorFileAndRejectsDirectories(t *testing.T) {
+	v := vault(t)
+	withOrigin(t, v)
+	if _, err := call(t, "start", "--vault", v, "--name", "dir", "--path", "10-Sistemas"); err == nil {
+		t.Fatal("start accepted a directory path")
+	}
+	draft := syncResult(t, v, "start", "--name", "reg")["draft"].(string)
+	const created = "10-Sistemas/Returns.md"
+	write(t, draft, created, "---\ntipo: sistema\n---\n# Returns\n")
+	syncResult(t, v, "open", "--name", "reg", "--path", created)
+	syncResult(t, v, "commit", "--name", "reg", "--path", created, "--message", "docs: returns")
+	// An existing candidate file under the author's copy is not silently registered.
+	const existing = "10-Sistemas/Sales.md"
+	write(t, draft, existing, "author version\n")
+	if _, err := call(t, "open", "--vault", v, "--name", "reg", "--path", existing); err == nil {
+		t.Fatal("open registered a file that shadows the candidate")
+	}
+}
+
+func TestPullResumesInterruptedRetirement(t *testing.T) {
+	v := vault(t)
+	origin := withOrigin(t, v)
+	const note = "10-Sistemas/Sales.md"
+	draft, _ := publishLite(t, v, origin, "park", note, "---\ntipo: sistema\n---\n# Sales\n\nVentas.\n", "merge")
+	runDir := filepath.Dir(draft)
+	parked := filepath.Join(filepath.Dir(runDir), parkedPrefix+"park")
+	if err := os.Rename(runDir, parked); err != nil {
+		t.Fatal(err)
+	}
+	if entry := liteEntry(t, syncResult(t, v, "pull"), "park"); entry["action"] != "deleted" {
+		t.Fatalf("an interrupted retirement must resume: %v", entry)
+	}
+	if _, err := os.Stat(parked); !os.IsNotExist(err) {
+		t.Fatalf("parked run remains: %v", err)
+	}
+}
