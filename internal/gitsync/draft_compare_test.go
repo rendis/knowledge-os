@@ -159,7 +159,7 @@ func TestMixedTreeCoverage(t *testing.T) {
 func TestSweepKeepsDraftWhenPinnedBlobIsMissing(t *testing.T) {
 	v := vault(t)
 	withOrigin(t, v)
-	start := syncResult(t, v, "start", "--name", "missing-blob")
+	start := startLegacy(t, v, "--name", "missing-blob")
 	head := start["head"].(string)
 	draft := start["draft"].(string)
 	oid, err := git(v, "rev-parse", head+":00-Home.md")

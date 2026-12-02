@@ -45,12 +45,10 @@ func TestPreparePRPreservesSkillsSymlink(t *testing.T) {
 		}
 		return res
 	}
-	draft := named("start")["draft"].(string)
-	if got, err := os.Readlink(filepath.Join(draft, link)); err != nil || filepath.ToSlash(got) != filepath.ToSlash(target) {
-		t.Fatalf("draft must preserve the relative skills link: got %q, %v", got, err)
-	}
-	if b, err := os.ReadFile(filepath.Join(draft, link, skill)); err != nil || string(b) != "# Published skill\n" {
-		t.Fatalf("skills link must resolve inside the draft: %q, %v", b, err)
+	draft := named("start", "--path", note)["draft"].(string)
+	// A lite draft holds only the opened files; verification snapshots carry the link.
+	if _, err := os.Lstat(filepath.Join(draft, link)); !os.IsNotExist(err) {
+		t.Fatalf("lite draft must not export unopened paths: %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(draft, pending)); !os.IsNotExist(err) {
 		t.Fatalf("draft contains unrelated investigation work: %v", err)
@@ -89,14 +87,18 @@ func TestPreparePRRejectsEscapingSymlink(t *testing.T) {
 	run(t, v, "commit", "-qm", "publish escaping link")
 	withOrigin(t, v)
 
-	if _, err := call(t, "start", "--vault", v, "--name", "unsafe-link"); err == nil || !strings.Contains(err.Error(), "must resolve inside the snapshot") {
+	// The lite draft does not export the link; the verification snapshot must reject it.
+	const note = "10-Sistemas/Sales.md"
+	started, err := call(t, "start", "--vault", v, "--name", "unsafe-link", "--path", note)
+	if err != nil {
+		t.Fatalf("start: %v (%v)", err, started)
+	}
+	write(t, started["draft"].(string), note, "---\ntipo: sistema\n---\n# Sales\n")
+	if res, err := call(t, "commit", "--vault", v, "--name", "unsafe-link", "--path", note, "--message", "docs: sales"); err != nil {
+		t.Fatalf("commit: %v (%v)", err, res)
+	}
+	if _, err := call(t, "verify", "--vault", v, "--name", "unsafe-link"); err == nil || !strings.Contains(err.Error(), "must resolve inside the snapshot") {
 		t.Fatalf("a link outside the snapshot must be rejected: %v", err)
-	}
-	if refs, err := git(v, "for-each-ref", "refs/heads/sync/unsafe-link"); err != nil || refs != "" {
-		t.Fatalf("a failed export must not create a candidate branch: %q, %v", refs, err)
-	}
-	if _, err := os.Lstat(filepath.Join(v, ".git/kos-sync/unsafe-link")); !os.IsNotExist(err) {
-		t.Fatalf("a failed export must clean up its draft: %v", err)
 	}
 	if b, err := os.ReadFile(filepath.Join(v, sentinel)); err != nil || string(b) != "Outside snapshot.\n" {
 		t.Fatalf("failed export touched a file outside its draft: %q, %v", b, err)
@@ -157,7 +159,7 @@ func TestPreparePRLeavesCheckoutIntact(t *testing.T) {
 		return res
 	}
 
-	res := must("start")
+	res := must("start", "--path", note)
 	if res["base_commit"] != published {
 		t.Fatalf("wrong published base: %v", res)
 	}

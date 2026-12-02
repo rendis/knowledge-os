@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,11 +28,14 @@ import (
 )
 
 const Help = `sync COMMAND --vault PATH [options]
-  start   --name SLUG [--base BRANCH] [--case ID] [--dry-run]
+  start   --name SLUG [--base BRANCH] [--case ID] [--path FILE ...]
                                         With origin: prepare a PR run from origin/main (or
-                                        origin/BRANCH) and return an isolated draft directory.
-                                        --case imports pending files of one published case.
-                                        Without origin: start a local-only sync branch.
+                                        origin/BRANCH) and return an isolated draft holding only
+                                        the opened files (--path, the acknowledgements file, or
+                                        the case directory). --case imports pending files of one
+                                        published case. Without origin: start a local-only sync branch.
+  open    --name SLUG --path FILE [--path FILE ...]
+                                        Add files from the candidate to a PR run's draft.
   commit  --name SLUG --path FILE [--path FILE ...] --message TEXT
                                         Checkpoint only these draft files, including deletions.
   status  [--name SLUG]                 Run status, candidate head, changed files and review.
@@ -44,11 +48,13 @@ const Help = `sync COMMAND --vault PATH [options]
                                         Record no-documentation-change or no-durable-node.
   finish  [--name SLUG]                 Verify and report the exact PR head to push (named run).
                                         Local-only runs fast-forward their base.
-  pull    [--base BRANCH] [--dry-run]   Fetch; fast-forward the base when possible. On divergence or
+  pull    [--base BRANCH]               Fetch; fast-forward the base when possible. Local edits that
+                                        already match the incoming files are accepted. On divergence or
                                         on a sync/ branch whose base moved, list the knowledge files
                                         changed on both sides (they need the merged meaning reviewed).
-After fetching, start and pull report local PR cleanup. With --dry-run and an origin,
-they only preview cleanup. Fetching downloads objects and refreshes origin's base tracking refs.
+  prune   [--apply]                     Preview, or with --apply remove, full drafts left by older kos
+                                        versions whose content is already published.
+After fetching, start and pull remove PR runs whose candidate is published and fully checkpointed.
 Publishing to the remote follows the repository's Git policy. All output is JSON.`
 
 const (
@@ -65,7 +71,7 @@ var (
 
 type opts struct {
 	vault, name, base, verdict, reviewer, summary, repo, commit, decision, branch, date, caseID string
-	allowNoChange, dryRun                                                                       bool
+	allowNoChange, apply                                                                        bool
 	head, tree, treeBase, message                                                               string
 	paths                                                                                       []string
 }
@@ -104,18 +110,15 @@ func Run(args []string, out io.Writer) error {
 	fields := map[string]*string{"--vault": &o.vault, "--name": &o.name, "--base": &o.base, "--verdict": &o.verdict, "--reviewer": &o.reviewer,
 		"--summary": &o.summary, "--repo": &o.repo, "--commit": &o.commit, "--decision": &o.decision, "--branch": &o.branch, "--date": &o.date, "--case": &o.caseID, "--head": &o.head, "--message": &o.message}
 	for i := 1; i < len(args); i++ {
-		if args[i] == "--dry-run" {
-			if cmd != "start" && cmd != "pull" {
-				return errors.New("--dry-run is only supported by sync start and pull")
-			}
-			o.dryRun = true
+		if args[i] == "--apply" && cmd == "prune" {
+			o.apply = true
 			continue
 		}
 		if args[i] == "--allow-no-change" {
 			o.allowNoChange = true
 			continue
 		}
-		if args[i] == "--path" && cmd == "commit" && i+1 < len(args) {
+		if args[i] == "--path" && (cmd == "commit" || cmd == "start" || cmd == "open") && i+1 < len(args) {
 			i++
 			o.paths = append(o.paths, args[i])
 			continue
@@ -142,11 +145,11 @@ func Run(args []string, out io.Writer) error {
 	if cmd == "start" {
 		_, err := git(o.vault, "remote", "get-url", "origin")
 		startWithOrigin = err == nil
-		if o.dryRun && !startWithOrigin {
-			return errors.New("sync start --dry-run requires an origin to preview PR cleanup")
+		if !startWithOrigin && len(o.paths) > 0 {
+			return errors.New("--path applies to PR runs; a local-only sync works in the checkout")
 		}
 	}
-	if o.name != "" || cmd == "pull" {
+	if o.name != "" || cmd == "pull" || cmd == "prune" {
 		lock, err := lockSync(o.vault)
 		if err != nil {
 			return err
@@ -194,6 +197,8 @@ func Run(args []string, out io.Writer) error {
 		return finish(o, out)
 	case "pull":
 		return pull(o, out)
+	case "prune":
+		return prune(o, out)
 	}
 	return fmt.Errorf("unknown sync command %q; see sync --help", cmd)
 }
@@ -1073,47 +1078,48 @@ func pull(o opts, out io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	bases := map[string]string{}
-	if o.dryRun {
-		base, err := upstream(o.vault, o.base)
-		if err != nil {
-			return err
-		}
-		bases[o.base] = base
-	} else if _, err := git(o.vault, "fetch", "--quiet", "origin"); err != nil {
+	if _, err := git(o.vault, "fetch", "--quiet", "origin"); err != nil {
 		return err
 	}
-	cleanup, err := sweepRuns(o.vault, filepath.Join(dir, "kos-sync"), bases, o.dryRun)
-	if err != nil {
-		return err
-	}
-	if o.dryRun {
-		return emit(out, map[string]any{"dry_run": true, "base": o.base, "base_commit": bases[o.base], "cleanup": cleanup})
-	}
-	defer cleanup.reportFailure(out, &err)
+	cleanup := retireRuns(o.vault, filepath.Join(dir, "kos-sync"))
 	remote := "origin/" + o.base
 	if _, e := git(o.vault, "rev-parse", "--verify", "--quiet", remote); e != nil {
 		return fmt.Errorf("remote base %s not found", remote)
 	}
 	branch := current(o.vault)
-	if d, _ := dirty(o.vault); len(d) > 0 {
-		return fmt.Errorf("uncommitted knowledge changes %v: commit them on a sync/ branch first", d)
-	}
 	mb, e := git(o.vault, "merge-base", remote, "HEAD")
 	if e != nil {
 		return e
 	}
 	head, _ := git(o.vault, "rev-parse", "HEAD")
 	upstream, _ := git(o.vault, "rev-parse", remote)
+	d, err := dirty(o.vault)
+	if err != nil {
+		return err
+	}
+	fastForward := branch == o.base && mb == head && upstream != head
+	accepted := []string{}
+	if len(d) > 0 {
+		if !fastForward {
+			return fmt.Errorf("uncommitted knowledge changes %v: commit them on a sync/ branch first", d)
+		}
+		accepted, err = acceptPublished(o.vault, head, upstream, d)
+		if err != nil {
+			return err
+		}
+	}
 	res := map[string]any{"cleanup": cleanup, "branch": branch, "base": o.base}
 	switch {
 	case upstream == head || upstream == mb && branch != o.base:
 		res["status"] = "up-to-date"
-	case branch == o.base && mb == head:
+	case fastForward:
 		if _, e := git(o.vault, "merge", "--ff-only", remote); e != nil {
+			// Put back the accepted files; their bytes are the incoming ones.
+			restoreAccepted(o.vault, upstream, accepted)
 			return e
 		}
 		res["status"] = "fast-forwarded"
+		res["accepted_local"] = accepted
 	default:
 		theirs := filesBetween(o.vault, mb, remote)
 		ours := filesBetween(o.vault, mb, "HEAD")
@@ -1132,4 +1138,81 @@ func pull(o opts, out io.Writer) (err error) {
 		}
 	}
 	return emit(out, res)
+}
+
+// acceptPublished lets a fast-forward through local edits that already equal the
+// incoming state: a changed or new file with the incoming bytes, or a deletion the
+// remote also made. It resets those paths to HEAD so Git can move them. A dirty path
+// the fast-forward touches with any other content refuses the pull; untouched ones stay.
+func acceptPublished(vault, head, upstream string, dirtyPaths []string) ([]string, error) {
+	incoming := map[string]bool{}
+	changed, err := diffPaths(vault, head, upstream)
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range changed {
+		incoming[path] = true
+	}
+	accept, refuse := []string{}, []string{}
+	for _, path := range dirtyPaths {
+		if !incoming[path] {
+			continue
+		}
+		want, _ := git(vault, "rev-parse", "--verify", "--quiet", upstream+":"+path)
+		full := filepath.Join(vault, filepath.FromSlash(path))
+		info, statErr := os.Lstat(full)
+		switch {
+		case errors.Is(statErr, fs.ErrNotExist) && want == "":
+			accept = append(accept, path)
+		case statErr == nil && info.Mode().IsRegular() && want != "":
+			got, err := git(vault, "hash-object", "--", path)
+			if err != nil {
+				return nil, err
+			}
+			if got == want {
+				accept = append(accept, path)
+			} else {
+				refuse = append(refuse, path)
+			}
+		default:
+			refuse = append(refuse, path)
+		}
+	}
+	if len(refuse) > 0 {
+		return nil, fmt.Errorf("uncommitted knowledge changes %v differ from the incoming files: commit them on a sync/ branch first", refuse)
+	}
+	for _, path := range accept {
+		if _, err := git(vault, "cat-file", "-e", head+":"+path); err == nil {
+			_, err = git(vault, "--literal-pathspecs", "checkout", head, "--", path)
+			if err != nil {
+				return nil, err
+			}
+		} else if err := os.Remove(filepath.Join(vault, filepath.FromSlash(path))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	return accept, nil
+}
+
+func restoreAccepted(vault, upstream string, paths []string) {
+	for _, path := range paths {
+		if _, err := git(vault, "cat-file", "-e", upstream+":"+path); err == nil {
+			_, _ = git(vault, "--literal-pathspecs", "restore", "--source="+upstream, "--worktree", "--", path)
+		} else {
+			_ = os.Remove(filepath.Join(vault, filepath.FromSlash(path)))
+		}
+	}
+}
+
+// prune previews or removes full drafts left by kos versions before lite drafts.
+func prune(o opts, out io.Writer) error {
+	dir, err := git(o.vault, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	report, err := sweepRuns(o.vault, filepath.Join(dir, "kos-sync"), map[string]string{}, !o.apply)
+	if err != nil {
+		return err
+	}
+	return emit(out, map[string]any{"applied": o.apply, "cleanup": report})
 }

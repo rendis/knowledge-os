@@ -1,10 +1,10 @@
 package gitsync
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 func syncResult(t *testing.T, v, command string, args ...string) map[string]any {
@@ -13,6 +13,45 @@ func syncResult(t *testing.T, v, command string, args ...string) map[string]any 
 	if err != nil {
 		t.Fatalf("sync %s %v: %v (%v)", command, args, err, res)
 	}
+	return res
+}
+
+// startLegacy starts a run and turns it into the full draft older kos versions kept.
+func startLegacy(t *testing.T, v string, args ...string) map[string]any {
+	t.Helper()
+	res := syncResult(t, v, "start", args...)
+	draft := res["draft"].(string)
+	if err := os.RemoveAll(draft); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(draft, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := exportCommit(v, res["base_commit"].(string), draft); err != nil {
+		t.Fatal(err)
+	}
+	meta := filepath.Join(filepath.Dir(draft), "run.json")
+	var run map[string]any
+	b, err := os.ReadFile(meta)
+	if err != nil || json.Unmarshal(b, &run) != nil {
+		t.Fatal(err)
+	}
+	delete(run, "opened")
+	if b, err = json.Marshal(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(meta, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// pullPrune pulls, then applies prune, as a user cleaning legacy drafts would.
+func pullPrune(t *testing.T, v string) map[string]any {
+	t.Helper()
+	pulled := syncResult(t, v, "pull")
+	res := syncResult(t, v, "prune", "--apply")
+	res["status"] = pulled["status"]
 	return res
 }
 
@@ -55,10 +94,7 @@ func TestPullCleansReviewedMergedPR(t *testing.T) {
 	origin := withOrigin(t, v)
 	const name = "sales"
 	const note = "10-Sistemas/Sales.md"
-	started := syncResult(t, v, "start", "--name", name)
-	if entries, ok := started["cleanup"].([]any); !ok || len(entries) != 0 {
-		t.Errorf("first start should report an empty cleanup array: %v", started)
-	}
+	started := startLegacy(t, v, "--name", name)
 	draft := started["draft"].(string)
 	write(t, draft, note, "---\ntipo: sistema\n---\n# Sales\n\nSistema de ventas y devoluciones.\n")
 	head := syncResult(t, v, "commit", "--name", name, "--path", note, "--message", "docs: update sales")["head"].(string)
@@ -70,15 +106,15 @@ func TestPullCleansReviewedMergedPR(t *testing.T) {
 	run(t, writer, "merge", "--no-ff", "--no-edit", "origin/sync/"+name)
 	run(t, writer, "push", "-q", "origin", "main")
 
-	preview := syncResult(t, v, "pull", "--dry-run")
-	if preview["dry_run"] != true || preview["base"] != "main" {
-		t.Fatalf("wrong pull preview: %v", preview)
+	preview := syncResult(t, v, "prune")
+	if preview["applied"] != false {
+		t.Fatalf("wrong prune preview: %v", preview)
 	}
 	checkRunCleanup(t, v, preview, name, "would_delete", "would_delete", finished["head"].(string))
 	if got, err := git(v, "rev-parse", "HEAD"); err != nil || got != started["base_commit"] {
 		t.Fatalf("dry run moved the checkout: %q, %v", got, err)
 	}
-	result := syncResult(t, v, "pull")
+	result := pullPrune(t, v)
 	if result["status"] != "fast-forwarded" {
 		t.Fatalf("pull failed to retrieve merged PR: %v", result)
 	}
@@ -104,7 +140,7 @@ func TestPullPreservesUncheckpointedDraftChanges(t *testing.T) {
 			run(t, v, "add", ".gitignore")
 			run(t, v, "commit", "-qm", "ignore scratch files")
 			origin := withOrigin(t, v)
-			started := syncResult(t, v, "start", "--name", tc.name)
+			started := startLegacy(t, v, "--name", tc.name)
 			draft := started["draft"].(string)
 			head := started["head"].(string)
 			if tc.name != "untracked" {
@@ -123,9 +159,9 @@ func TestPullPreservesUncheckpointedDraftChanges(t *testing.T) {
 				write(t, draft, tc.path, content)
 			}
 			if tc.name == "edited" {
-				checkRunCleanup(t, v, syncResult(t, v, "pull", "--dry-run"), tc.name, "kept", "kept", head)
+				checkRunCleanup(t, v, syncResult(t, v, "prune"), tc.name, "kept", "kept", head)
 			}
-			checkRunCleanup(t, v, syncResult(t, v, "pull"), tc.name, "kept", "kept", head)
+			checkRunCleanup(t, v, pullPrune(t, v), tc.name, "kept", "kept", head)
 			b, err := os.ReadFile(path)
 			if tc.remove && !os.IsNotExist(err) || !tc.remove && (err != nil || string(b) != content) {
 				t.Fatalf("draft-only change to %s lost: %q, %v", tc.path, b, err)
@@ -134,7 +170,7 @@ func TestPullPreservesUncheckpointedDraftChanges(t *testing.T) {
 	}
 }
 
-func TestStartSweepsRunsAgainstTheirOwnRemoteBase(t *testing.T) {
+func TestPruneUsesEachRunsOwnRemoteBase(t *testing.T) {
 	v := vault(t)
 	origin := withOrigin(t, v)
 	run(t, v, "switch", "-qc", "release")
@@ -142,7 +178,7 @@ func TestStartSweepsRunsAgainstTheirOwnRemoteBase(t *testing.T) {
 	const note = "10-Sistemas/Sales.md"
 	candidate := func(name string) string {
 		t.Helper()
-		draft := syncResult(t, v, "start", "--base", "release", "--name", name)["draft"].(string)
+		draft := startLegacy(t, v, "--base", "release", "--name", name)["draft"].(string)
 		write(t, draft, note, name+"\n")
 		return syncResult(t, v, "commit", "--name", name, "--path", note, "--message", name)["head"].(string)
 	}
@@ -153,54 +189,22 @@ func TestStartSweepsRunsAgainstTheirOwnRemoteBase(t *testing.T) {
 	// The open candidate is on main but has not reached its own release base.
 	run(t, origin, "fetch", "-q", v, merged+":refs/heads/release", open+":refs/heads/main")
 	run(t, v, "switch", "-q", "main")
-	run(t, v, "config", "fetch.prune", "true")
-	run(t, v, "update-ref", "refs/remotes/origin/unrelated", merged)
-	preview := syncResult(t, v, "start", "--name", "next", "--dry-run")
+	preview := syncResult(t, v, "prune")
 	checkRunCleanup(t, v, preview, "merged", "would_delete", "would_delete", merged)
 	checkRunCleanup(t, v, preview, "open", "kept", "kept", open)
-	if preview["dry_run"] != true || preview["base_commit"] != open || preview["base"] != "main" {
-		t.Fatalf("preview used the wrong base: %v", preview)
+	if preview["applied"] != false {
+		t.Fatalf("prune without --apply must only preview: %v", preview)
 	}
-	if _, err := os.Lstat(filepath.Join(v, ".git", "kos-sync", "next")); !os.IsNotExist(err) {
-		t.Fatalf("start preview created the new run: %v", err)
-	}
-	if refs, err := git(v, "for-each-ref", "refs/heads/sync/next"); err != nil || refs != "" {
-		t.Fatalf("start preview created the new candidate branch: %q, %v", refs, err)
-	}
-	if got, err := git(v, "rev-parse", "refs/remotes/origin/unrelated"); err != nil || got != merged {
-		t.Fatalf("start preview changed an unrelated tracking ref: %q, %v", got, err)
-	}
-	started := syncResult(t, v, "start", "--name", "next")
-	checkRunCleanup(t, v, started, "merged", "deleted", "deleted", "")
-	checkRunCleanup(t, v, started, "open", "kept", "kept", open)
-	if started["base_commit"] != open {
-		t.Fatalf("next draft did not start from current origin/main: %v", started)
-	}
+	applied := syncResult(t, v, "prune", "--apply")
+	checkRunCleanup(t, v, applied, "merged", "deleted", "deleted", "")
+	checkRunCleanup(t, v, applied, "open", "kept", "kept", open)
 }
-
-func TestDryRunRejectsUnsupportedCommandOrMissingOrigin(t *testing.T) {
-	v := vault(t)
-	if _, err := call(t, "start", "--vault", v, "--name", "offline", "--dry-run"); err == nil {
-		t.Fatal("start preview without an origin succeeded")
-	}
-	if current(v) != "main" {
-		t.Fatal("offline start preview switched the checkout")
-	}
-	if refs, err := git(v, "for-each-ref", "refs/heads/sync/offline"); err != nil || refs != "" {
-		t.Fatalf("offline start preview created a branch: %q, %v", refs, err)
-	}
-	withOrigin(t, v)
-	if _, err := call(t, "status", "--vault", v, "--dry-run"); err == nil {
-		t.Fatal("status accepted the cleanup preview flag")
-	}
-}
-
 func TestPullDeletesLegacyDraftWithoutReviewReceipt(t *testing.T) {
 	v := vault(t)
 	origin := withOrigin(t, v)
 	const name = "legacy"
 	const note = "10-Sistemas/Sales.md"
-	draft := syncResult(t, v, "start", "--name", name)["draft"].(string)
+	draft := startLegacy(t, v, "--name", name)["draft"].(string)
 	write(t, draft, note, "reviewed content\n")
 	candidate := syncResult(t, v, "commit", "--name", name, "--path", note, "--message", "docs: update sales")
 	review := syncResult(t, v, "review", "--name", name, "--head", candidate["head"].(string), "--verdict", "accept", "--reviewer", "tester")
@@ -213,17 +217,17 @@ func TestPullDeletesLegacyDraftWithoutReviewReceipt(t *testing.T) {
 	if err := os.Remove(receipt); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	checkRunCleanup(t, v, syncResult(t, v, "pull"), name, "deleted", "deleted", "")
+	checkRunCleanup(t, v, pullPrune(t, v), name, "deleted", "deleted", "")
 }
 
 func TestPullKeepsPRCheckedOutInLinkedWorktree(t *testing.T) {
 	v := vault(t)
 	withOrigin(t, v)
 	const name = "in-use"
-	started := syncResult(t, v, "start", "--name", name)
+	started := startLegacy(t, v, "--name", name)
 	linked := t.TempDir()
 	run(t, v, "worktree", "add", "-q", linked, "sync/"+name)
-	checkRunCleanup(t, v, syncResult(t, v, "pull"), name, "deleted", "kept", started["head"].(string))
+	checkRunCleanup(t, v, pullPrune(t, v), name, "deleted", "kept", started["head"].(string))
 	if head, err := git(linked, "rev-parse", "HEAD"); err != nil || head != started["head"] || current(linked) != "sync/"+name {
 		t.Fatalf("linked checkout lost its branch or HEAD: %q, %v", head, err)
 	}
@@ -238,7 +242,7 @@ func TestPullDeletesMixedDraftAndSquashMergedBranch(t *testing.T) {
 	run(t, v, "add", old)
 	run(t, v, "commit", "-qm", "add old note")
 	origin := withOrigin(t, v)
-	started := syncResult(t, v, "start", "--name", name)
+	started := startLegacy(t, v, "--name", name)
 	draft := started["draft"].(string)
 	write(t, draft, note, "new sales note\n")
 	if err := os.Remove(filepath.Join(draft, old)); err != nil {
@@ -261,8 +265,8 @@ func TestPullDeletesMixedDraftAndSquashMergedBranch(t *testing.T) {
 	}
 	// Sales matches only the historical squash. The missing obsolete note
 	// matches the remote tip. Home and the absent remote-only file match the pin.
-	checkRunCleanup(t, v, syncResult(t, v, "pull", "--dry-run"), name, "would_delete", "would_delete", head)
-	checkRunCleanup(t, v, syncResult(t, v, "pull"), name, "deleted", "deleted", "")
+	checkRunCleanup(t, v, syncResult(t, v, "prune"), name, "would_delete", "would_delete", head)
+	checkRunCleanup(t, v, pullPrune(t, v), name, "deleted", "deleted", "")
 }
 
 func TestPullCleansBranchlessDraftCoveredByRemoteHistory(t *testing.T) {
@@ -274,14 +278,14 @@ func TestPullCleansBranchlessDraftCoveredByRemoteHistory(t *testing.T) {
 	run(t, v, "add", removed)
 	run(t, v, "commit", "-qm", "add seasonal note before pin")
 	origin := withOrigin(t, v)
-	started := syncResult(t, v, "start", "--name", name)
+	started := startLegacy(t, v, "--name", name)
 	draft := started["draft"].(string)
 	run(t, v, "update-ref", "-d", "refs/heads/sync/"+name, started["head"].(string))
 	write(t, draft, note, "previously published revision\n")
 	if err := os.Remove(filepath.Join(draft, removed)); err != nil {
 		t.Fatal(err)
 	}
-	extraRun := syncResult(t, v, "start", "--name", "loose-files")
+	extraRun := startLegacy(t, v, "--name", "loose-files")
 	extraDraft := extraRun["draft"].(string)
 	write(t, extraDraft, note, "previously published revision\n")
 
@@ -311,10 +315,10 @@ func TestPullCleansBranchlessDraftCoveredByRemoteHistory(t *testing.T) {
 	run(t, writer, "commit", "-qm", "revise sales and restore seasonal note")
 	run(t, writer, "push", "-q", "origin", "main")
 
-	preview := syncResult(t, v, "pull", "--dry-run")
+	preview := syncResult(t, v, "prune")
 	checkRunCleanup(t, v, preview, name, "would_delete", "absent", "")
 	checkRunCleanup(t, v, preview, "loose-files", "kept", "kept", extraRun["head"].(string))
-	result := syncResult(t, v, "pull")
+	result := pullPrune(t, v)
 	checkRunCleanup(t, v, result, name, "deleted", "absent", "")
 	checkRunCleanup(t, v, result, "loose-files", "kept", "kept", extraRun["head"].(string))
 	// Matching published bytes do not authorize deleting a file outside draft/,
@@ -344,7 +348,7 @@ func TestPullKeepsDraftWhenHistoricalProofIsOutOfScope(t *testing.T) {
 				run(t, v, "commit", "-qam", "replace old content before the run")
 			}
 			origin := withOrigin(t, v)
-			started := syncResult(t, v, "start", "--name", history)
+			started := startLegacy(t, v, "--name", history)
 			draft := started["draft"].(string)
 			write(t, draft, note, content)
 			run(t, v, "update-ref", "-d", "refs/heads/sync/"+history, started["head"].(string))
@@ -366,8 +370,8 @@ func TestPullKeepsDraftWhenHistoricalProofIsOutOfScope(t *testing.T) {
 			run(t, writer, "commit", "-qam", "advance main")
 			run(t, writer, "push", "-q", "origin", "main")
 			run(t, v, "fetch", "-q", "origin")
-			checkRunCleanup(t, v, syncResult(t, v, "pull", "--dry-run"), history, "kept", "absent", "")
-			checkRunCleanup(t, v, syncResult(t, v, "pull"), history, "kept", "absent", "")
+			checkRunCleanup(t, v, syncResult(t, v, "prune"), history, "kept", "absent", "")
+			checkRunCleanup(t, v, pullPrune(t, v), history, "kept", "absent", "")
 			if b, err := os.ReadFile(filepath.Join(draft, note)); err != nil || string(b) != content {
 				t.Fatalf("lost draft with out-of-scope proof: %q, %v", b, err)
 			}
@@ -380,7 +384,7 @@ func TestPullDeletesCoveredDraftWithoutDeletingUniqueBranch(t *testing.T) {
 	withOrigin(t, v)
 	const name = "branch-only"
 	const note = "10-Sistemas/Sales.md"
-	started := syncResult(t, v, "start", "--name", name)
+	started := startLegacy(t, v, "--name", name)
 	draft := started["draft"].(string)
 	original, err := os.ReadFile(filepath.Join(draft, note))
 	if err != nil {
@@ -389,8 +393,8 @@ func TestPullDeletesCoveredDraftWithoutDeletingUniqueBranch(t *testing.T) {
 	write(t, draft, note, "only the candidate branch retains this edit\n")
 	head := syncResult(t, v, "commit", "--name", name, "--path", note, "--message", "docs: candidate edit")["head"].(string)
 	write(t, draft, note, string(original))
-	checkRunCleanup(t, v, syncResult(t, v, "pull", "--dry-run"), name, "would_delete", "kept", head)
-	checkRunCleanup(t, v, syncResult(t, v, "pull"), name, "deleted", "kept", head)
+	checkRunCleanup(t, v, syncResult(t, v, "prune"), name, "would_delete", "kept", head)
+	checkRunCleanup(t, v, pullPrune(t, v), name, "deleted", "kept", head)
 }
 
 func TestPullCleansBranchlessDraftOnlyWhenCovered(t *testing.T) {
@@ -398,20 +402,20 @@ func TestPullCleansBranchlessDraftOnlyWhenCovered(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			v := vault(t)
 			withOrigin(t, v)
-			started := syncResult(t, v, "start", "--name", state)
+			started := startLegacy(t, v, "--name", state)
 			run(t, v, "update-ref", "-d", "refs/heads/sync/"+state, started["head"].(string))
 			draft := started["draft"].(string)
 			if state == "unique" {
 				write(t, draft, "draft-only.md", "keep this file\n")
-				checkRunCleanup(t, v, syncResult(t, v, "pull", "--dry-run"), state, "kept", "absent", "")
-				checkRunCleanup(t, v, syncResult(t, v, "pull"), state, "kept", "absent", "")
+				checkRunCleanup(t, v, syncResult(t, v, "prune"), state, "kept", "absent", "")
+				checkRunCleanup(t, v, pullPrune(t, v), state, "kept", "absent", "")
 				if b, err := os.ReadFile(filepath.Join(draft, "draft-only.md")); err != nil || string(b) != "keep this file\n" {
 					t.Fatalf("branchless draft lost content: %q, %v", b, err)
 				}
 				return
 			}
-			checkRunCleanup(t, v, syncResult(t, v, "pull", "--dry-run"), state, "would_delete", "absent", "")
-			checkRunCleanup(t, v, syncResult(t, v, "pull"), state, "deleted", "absent", "")
+			checkRunCleanup(t, v, syncResult(t, v, "prune"), state, "would_delete", "absent", "")
+			checkRunCleanup(t, v, pullPrune(t, v), state, "deleted", "absent", "")
 		})
 	}
 }
@@ -422,7 +426,7 @@ func TestPullResumesPartialRetirementWithoutTouchingReusedBranch(t *testing.T) {
 			v := vault(t)
 			withOrigin(t, v)
 			const name = "retired"
-			started := syncResult(t, v, "start", "--name", name)
+			started := startLegacy(t, v, "--name", name)
 			pinned := started["base_commit"].(string)
 			const note = "10-Sistemas/Sales.md"
 			write(t, v, note, "fresh remote content\n")
@@ -449,7 +453,7 @@ func TestPullResumesPartialRetirementWithoutTouchingReusedBranch(t *testing.T) {
 			if state == "unique" {
 				write(t, parked, extra, "new writer data\n")
 			}
-			syncResult(t, v, "pull")
+			pullPrune(t, v)
 			if got, err := git(v, "rev-parse", "refs/heads/sync/"+name); err != nil || got != remote {
 				t.Fatalf("cleanup disturbed the reused branch: %q, %v", got, err)
 			}
@@ -468,7 +472,7 @@ func TestPullPreservesUniqueDeletionBeforeRetirementUnlink(t *testing.T) {
 	v := vault(t)
 	withOrigin(t, v)
 	const name = "interrupted"
-	started := syncResult(t, v, "start", "--name", name)
+	started := startLegacy(t, v, "--name", name)
 	pinned := started["base_commit"].(string)
 	dir := filepath.Dir(started["draft"].(string))
 	parked := filepath.Join(filepath.Dir(dir), ".retired-"+pinned+"-"+pinned+"-"+name)
@@ -481,7 +485,7 @@ func TestPullPreservesUniqueDeletionBeforeRetirementUnlink(t *testing.T) {
 	if err := os.Remove(filepath.Join(parked, removed)); err != nil {
 		t.Fatal(err)
 	}
-	syncResult(t, v, "pull")
+	pullPrune(t, v)
 	preserved := parked
 	if _, err := os.Stat(parked); os.IsNotExist(err) {
 		preserved = dir
@@ -493,22 +497,5 @@ func TestPullPreservesUniqueDeletionBeforeRetirementUnlink(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(preserved, removed)); !os.IsNotExist(err) {
 		t.Fatalf("cleanup changed the writer's deletion: %v", err)
-	}
-}
-
-func TestPullKeepsRunStartedByAnotherSession(t *testing.T) {
-	v := vault(t)
-	withOrigin(t, v)
-	syncResult(t, v, "start", "--name", "fresh")
-	cleanupGrace = time.Hour
-	t.Cleanup(func() { cleanupGrace = 0 })
-	pulled := syncResult(t, v, "pull")
-	entries, _ := pulled["cleanup"].([]any)
-	if len(entries) != 1 || entries[0].(map[string]any)["action"] != "kept" {
-		t.Fatalf("a run inside the grace period must be kept: %v", pulled)
-	}
-	dir, _ := git(v, "rev-parse", "--absolute-git-dir")
-	if _, err := os.Stat(filepath.Join(dir, "kos-sync", "fresh", "draft")); err != nil {
-		t.Fatal(err)
 	}
 }

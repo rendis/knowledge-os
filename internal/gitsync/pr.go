@@ -21,8 +21,37 @@ type prRun struct {
 	BaseBranch string `json:"base_branch"`
 	Base       string `json:"base"`
 	Case       string `json:"case,omitempty"`
+	// Opened lists the paths materialized in the draft; an entry ending in "/" covers a
+	// prefix. Runs recorded before kos kept a lite draft have none and a full export.
+	Opened []string `json:"opened,omitempty"`
 
 	dir, ref string
+}
+
+func (r prRun) legacy() bool { return r.Opened == nil }
+
+func (r prRun) opened(path string) bool {
+	if r.legacy() {
+		return true
+	}
+	for _, entry := range r.Opened {
+		if entry == path || strings.HasSuffix(entry, "/") && strings.HasPrefix(path, entry) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r prRun) save() error {
+	body, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(r.dir, "run.json.tmp")
+	if err := os.WriteFile(tmp, body, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(r.dir, "run.json"))
 }
 
 func prLocation(o opts) (prRun, error) {
@@ -68,18 +97,27 @@ func startPR(o opts, out io.Writer) (err error) {
 		return errors.New("unsupported option for sync start")
 	}
 	r.BaseBranch, r.Case = o.base, o.caseID
+	if r.Case != "" {
+		if len(o.paths) > 0 {
+			return errors.New("a case run opens its case directory; --path is not accepted")
+		}
+		r.Opened = []string{"investigations/" + r.Case + "/"}
+	} else {
+		r.Opened = []string{ackRel}
+	}
+	for _, path := range o.paths {
+		if !r.allows(path, false) {
+			return fmt.Errorf("cannot open path %q in this run", path)
+		}
+		if !r.opened(path) {
+			r.Opened = append(r.Opened, path)
+		}
+	}
 	r.Base, err = upstream(o.vault, r.BaseBranch)
 	if err != nil {
 		return err
 	}
-	cleanup, err := sweepRuns(o.vault, filepath.Dir(r.dir), map[string]string{r.BaseBranch: r.Base}, o.dryRun)
-	if err != nil {
-		return err
-	}
-	if o.dryRun {
-		return emit(out, map[string]any{"dry_run": true, "base": r.BaseBranch, "base_commit": r.Base, "cleanup": cleanup})
-	}
-	defer cleanup.reportFailure(out, &err)
+	cleanup := retireRuns(o.vault, filepath.Dir(r.dir))
 	if err := os.MkdirAll(filepath.Dir(r.dir), 0o700); err != nil {
 		return err
 	}
@@ -95,7 +133,7 @@ func startPR(o opts, out io.Writer) (err error) {
 	if err := os.Mkdir(r.draft(), 0o700); err != nil {
 		return err
 	}
-	if err := exportCommit(o.vault, r.Base, r.draft()); err != nil {
+	if err := exportCommit(o.vault, r.Base, r.draft(), r.Opened...); err != nil {
 		return err
 	}
 	var imported []string
@@ -105,11 +143,7 @@ func startPR(o opts, out io.Writer) (err error) {
 			return err
 		}
 	}
-	body, err := json.Marshal(r)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(r.dir, "run.json"), body, 0o600); err != nil {
+	if err := r.save(); err != nil {
 		return err
 	}
 	if _, err := git(o.vault, "update-ref", "--no-deref", r.ref, r.Base, strings.Repeat("0", len(r.Base))); err != nil {
@@ -117,7 +151,8 @@ func startPR(o opts, out io.Writer) (err error) {
 	}
 	ready = true
 	return emit(out, map[string]any{"cleanup": cleanup, "branch": "sync/" + o.name, "base": r.BaseBranch, "base_commit": r.Base, "head": r.Base,
-		"draft": r.draft(), "imported": imported, "next": "edit the draft, then sync commit --name " + o.name + " with explicit --path entries"})
+		"draft": r.draft(), "opened": r.Opened, "imported": imported,
+		"next": "edit the opened files in the draft (sync open --name " + o.name + " --path FILE adds more), then sync commit --name " + o.name + " with explicit --path entries"})
 }
 
 func runPR(cmd string, o opts, out io.Writer) error {
@@ -167,11 +202,13 @@ func runPR(cmd string, o opts, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		res["branch"], res["base"], res["base_commit"], res["head"], res["draft"], res["paths"] =
-			"sync/"+o.name, r.BaseBranch, r.Base, head, r.draft(), paths
+		res["branch"], res["base"], res["base_commit"], res["head"], res["draft"], res["paths"], res["opened"] =
+			"sync/"+o.name, r.BaseBranch, r.Base, head, r.draft(), paths, r.Opened
 		return emit(out, res)
 	case "commit":
 		return checkpointPR(o, r, out)
+	case "open":
+		return openPaths(o, r, out)
 	case "acknowledge":
 		if r.Case != "" {
 			return errors.New("a case-only run cannot acknowledge a repository")
@@ -234,6 +271,10 @@ func checkpointPR(o opts, r prRun, out io.Writer) error {
 	for _, path := range o.paths {
 		if !r.allows(path, false) {
 			return fmt.Errorf("cannot checkpoint path %q in this run", path)
+		}
+		// A path the draft never held would read as a deletion.
+		if !r.opened(path) {
+			return fmt.Errorf("path %q was not opened in this run; run sync open --name %s --path %q first", path, o.name, path)
 		}
 	}
 	root, err := os.OpenRoot(r.draft())
@@ -572,8 +613,13 @@ func committedTree(vault, revision string) (string, func(), error) {
 
 // Read committed blobs verbatim. Checkout filters and archive export attributes must not
 // change which bytes the verifier sees. The destination is a private, empty directory.
-func exportCommit(vault, revision, dir string) error {
-	tree, err := gitOutput(vault, "ls-tree", "--full-tree", "-rz", revision)
+// With paths, only those files and prefixes are written; a missing path is skipped.
+func exportCommit(vault, revision, dir string, paths ...string) error {
+	args := []string{"--literal-pathspecs", "ls-tree", "--full-tree", "-rz", revision}
+	if len(paths) > 0 {
+		args = append(append(args, "--"), paths...)
+	}
+	tree, err := gitOutput(vault, args...)
 	if err != nil {
 		return err
 	}
@@ -712,4 +758,38 @@ func installSnapshotLinks(root *os.Root, links []snapshotLink) error {
 		links = pending
 	}
 	return nil
+}
+
+// openPaths materializes more paths from the candidate head into a lite draft.
+// A file already in the draft is never overwritten: it may hold the author's work.
+func openPaths(o opts, r prRun, out io.Writer) error {
+	if len(o.paths) == 0 {
+		return errors.New("sync open needs at least one --path")
+	}
+	if r.legacy() {
+		return errors.New("this run has a full draft; every path is already open")
+	}
+	added := []string{}
+	for _, path := range o.paths {
+		if !r.allows(path, false) {
+			return fmt.Errorf("cannot open path %q in this run", path)
+		}
+		if r.opened(path) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(r.draft(), filepath.FromSlash(path))); !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("draft already has %s but it was not opened; move it aside and retry", path)
+		}
+		added = append(added, path)
+	}
+	if len(added) > 0 {
+		if err := exportCommit(o.vault, o.head, r.draft(), added...); err != nil {
+			return err
+		}
+		r.Opened = append(r.Opened, added...)
+		if err := r.save(); err != nil {
+			return err
+		}
+	}
+	return emit(out, map[string]any{"opened": r.Opened, "added": added, "draft": r.draft()})
 }

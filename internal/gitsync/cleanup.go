@@ -1,12 +1,14 @@
 package gitsync
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -46,14 +48,16 @@ func lockSync(vault string) (*flock.Flock, error) {
 		return nil, err
 	}
 	lock := flock.New(path)
-	if err := lock.Lock(); err != nil {
-		return nil, err
+	// A hung command (a stalled fetch) must not block every later one forever.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	ok, err := lock.TryLockContext(ctx, 100*time.Millisecond)
+	if err != nil || !ok {
+		_ = lock.Close()
+		return nil, errors.New("another kos sync command is running on this vault; retry when it ends")
 	}
 	return lock, nil
 }
-
-// cleanupGrace keeps recently started runs; tests set it to zero.
-var cleanupGrace = 24 * time.Hour
 
 func validOID(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
@@ -144,12 +148,9 @@ func (s *sweep) inspectRun(dir string, result *cleanupEntry) {
 		result.Reason = err.Error()
 		return
 	}
-	// Another session may have just started this run and not edited it yet.
-	if info, err := os.Stat(filepath.Join(dir, "run.json")); err != nil {
-		result.Reason = "could not read run age"
-		return
-	} else if time.Since(info.ModTime()) < cleanupGrace {
-		result.Reason = "run started less than a day ago"
+	// Lite runs retire on their own after start and pull; prune owns legacy full drafts.
+	if !run.legacy() {
+		result.Reason = "lite run; retired automatically once published"
 		return
 	}
 	ref := "refs/heads/sync/" + result.Name
@@ -271,7 +272,7 @@ func (s *sweep) finishRemoval(dir, pinned string, expected *prRun, coverage path
 	partial := errors.Is(err, fs.ErrNotExist) && expected == nil
 	if !partial {
 		run, err := readCleanupRun(dir)
-		if err != nil || run.Base != pinned || (expected != nil && *expected != run) {
+		if err != nil || run.Base != pinned || (expected != nil && !reflect.DeepEqual(*expected, run)) {
 			result.Reason = "parked run metadata is unverifiable"
 			return
 		}
