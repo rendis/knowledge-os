@@ -447,10 +447,14 @@ func TestStoredEntriesKeepNoRawValue(t *testing.T) {
 	if j, ok := st.ConfigValues[id]; !ok || j.Choice != "http_endpoint" {
 		t.Fatalf("the judgment must survive under its fingerprint: %+v", st.ConfigValues)
 	}
+	st.ConfigValues["topic|||ctx||projects/p/topics/raw-answer"] = judgment{Choice: "message_topic", Confidence: 0.9, Source: "agent"}
 	if e := st.save(vault); e != nil {
 		t.Fatal(e)
 	}
 	b, _ := os.ReadFile(filepath.Join(vault, storeRel))
+	if strings.Contains(string(b), "raw-answer") {
+		t.Fatalf("save must not write a raw id: %s", b)
+	}
 	if strings.Contains(string(b), "example.test") || strings.Contains(string(b), "api_url") {
 		t.Fatalf("the saved store still holds the raw entry: %s", b)
 	}
@@ -458,7 +462,7 @@ func TestStoredEntriesKeepNoRawValue(t *testing.T) {
 		t.Fatal(e)
 	}
 	again, e := loadStore(vault)
-	if e != nil || again.migrated != 0 || len(again.ConfigValues) != 1 {
+	if e != nil || again.migrated != 0 || len(again.ConfigValues) != 2 {
 		t.Fatalf("a migrated store must load unchanged: %v %+v", e, again)
 	}
 }
