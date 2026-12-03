@@ -12,6 +12,7 @@ investigation new|list|check|add|state|absorb|close|reopen
 handoff start|status|refresh|reconcile
 sync start|commit|status|review|verify|acknowledge|finish|pull
 kernel status|update [--all] · vaults · version · update
+secret set|list|delete|exec
 ```
 
 ## What each area does
@@ -40,6 +41,20 @@ Discovery judgments are answered by the agent through `discover questions` and `
 `config locate --repo NAME` binds a repository named by its note, an alias or its repository name to the local checkout and its reference branch, and says whether the note's `commit-analizado` matches that branch, without contacting a remote.
 
 Failures, unwanted behaviors and proposals come back through the `report-to-distribution` skill as sanitized issues (templates in `.github/ISSUE_TEMPLATE/`).
+
+## Local credentials
+
+A test credential a task needs (an API's client secret, a token) lives only in the OS credential store: macOS Keychain, Windows Credential Manager or a Linux Secret Service. Files, cases and `.investigations-private/` name it as `kos-secret:NAMESPACE/VARIABLE`, never its value. Without a credential store kos fails; it has no file fallback ([ADR 0008](adr/0008-local-credentials-in-the-os-store.md)).
+
+```bash
+kos secret set ims-qa/IMS_CLIENT_ID       # asks for the value without echo
+kos secret set ims-qa/IMS_CLIENT_SECRET
+kos secret list ims-qa                    # names only
+kos secret exec ims-qa -- python3 get_token.py   # reads IMS_CLIENT_ID and IMS_CLIENT_SECRET from its environment
+kos secret delete ims-qa/IMS_CLIENT_SECRET
+```
+
+`exec` sets each VARIABLE in the command's environment only and returns the command's exit code. Let the program read the variables: expanding them into another command's arguments shows them in the process list. Select a namespace or single references (`exec ims-qa/IMS_CLIENT_ID other/TOKEN -- …`). `set --stdin` reads the value from a pipe, such as a password manager's CLI. The names-only index lives in the user's configuration directory (`KOS_SECRETS_FILE` overrides it).
 
 ## Releases
 

@@ -1,0 +1,7 @@
+# Local credentials live in the OS credential store
+
+Investigations sometimes call an API with test credentials (an OAuth2 client ID and secret, a token). Agents stored them in `.env` files, once inside `.investigations-private/<id>/`, because the kernel said what to keep out of files but not where credentials go. `kos secret` gives them one place: the operating system's credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service) through [go-keyring](https://github.com/zalando/go-keyring), which needs no CGO, so the static cross-built `kos` keeps working. Files hold only references, `kos-secret:NAMESPACE/VARIABLE`; the case gate accepts that form and refuses values. `kos secret exec` puts the values in one command's environment and prints nothing of them.
+
+Without a credential store (a headless Linux without a Secret Service) kos fails with a clear error. It has no plain-text or encrypted file fallback: a file fallback is the leak this decision removes, and an encrypted file needs a passphrase stored somewhere else. The credential store cannot list items on every OS, so a names-only index lives beside the vault list in the user's configuration directory.
+
+Rejected: `99designs/keyring` (macOS backend needs CGO); a `.env` file outside the vault (still a file, copied by tools and agents); a cloud secret manager as default (needs a project and permissions every developer lacks). A shared backend such as GCP Secret Manager can be added later behind the same references.

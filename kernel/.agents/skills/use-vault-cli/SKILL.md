@@ -36,6 +36,7 @@ Execute the commands documented in this reference or the owning workflow, substi
 | Propose this person's workspace (clones, worktrees, cloud logins, ports) | `config --vault "<root>" detect` |
 | Discover connections of the cell's repositories | `discover run --vault "<root>" --read-only` for a question; omit `--read-only` only with discovery-state write authority (see [Discovery](#discovery)) |
 | Validate structure | Use the workflow-required `check` or `audit` command |
+| Use a local credential (an API's test client secret, a token) | The user stores it in their own terminal: `secret set NAMESPACE/VARIABLE` (asked without echo; never pasted into the conversation). Run the command that needs it with `secret exec NAMESPACE -- <command>` (or `secret exec NAMESPACE/VARIABLE ... -- <command>`): it sets each VARIABLE in that process only; let the program read them from its environment, since a value expanded into arguments shows in the process list. `secret list` shows names, never values. Name it in files as `kos-secret:NAMESPACE/VARIABLE`; never print, echo or write the value. Without an OS credential store kos refuses; there is no file fallback |
 | Change configuration, investigations, handoffs or synchronization state | Follow the owning skill, then invoke its CLI commands |
 
 ## Discovery

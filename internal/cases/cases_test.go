@@ -408,12 +408,13 @@ func TestDocumentedComponentsAreReferenced(t *testing.T) {
 }
 
 func TestCredentialReferencesAreNotCredentials(t *testing.T) {
-	for _, ref := range []string{"password: process.env.DB_PASSWORD", "token: ${GITHUB_TOKEN}", "api_key = os.getenv('KEY')", "password: <from vault>", "secret: $DB_SECRET"} {
+	for _, ref := range []string{"password: process.env.DB_PASSWORD", "token: ${GITHUB_TOKEN}", "api_key = os.getenv('KEY')", "password: <from vault>", "secret: $DB_SECRET",
+		"secret: `kos-secret:ims-qa/IMS_CLIENT_SECRET`", "token = kos-secret:ims-qa/TOKEN"} {
 		if len(credentials(ref, 1)) != 0 {
 			t.Errorf("a reference to where a secret lives is not a credential: %s", ref)
 		}
 	}
-	for _, value := range []string{"password: hunter2", "token: abc123", "api_key=sk-live-123"} {
+	for _, value := range []string{"password: hunter2", "token: abc123", "api_key=sk-live-123", "secret: kossecret"} {
 		if len(credentials(value, 1)) == 0 {
 			t.Errorf("a credential value must be caught: %s", value)
 		}

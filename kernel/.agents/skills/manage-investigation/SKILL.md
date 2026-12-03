@@ -37,7 +37,8 @@ While defining a development work item, keep follow-up clarifications, narrowed 
 | Durable knowledge about how the system works, true beyond this case | a finding marked `--for-vault [[note]]`, absorbed into that note on publication |
 | A file that is the source or the method of a result a record cites (a log, an export, the script that produced a query result) | attached to that record with `--file` |
 | A sanitized synthesis of sources that cannot enter the vault (an inventory of restricted files, a meeting analysis without names or off-topic talk) that records rely on | attached with `--file` to the evidence record that summarizes it; the originals stay out, named by file and hash in the source |
-| Everything else the work needs: scratch scripts, raw outputs, drafts, sensitive context | `.investigations-private/<id>/`, never shared |
+| A credential the work needs (an API's test client ID and secret, a token) | the OS credential store through `<CLI> secret set`, run by the user; records name it `kos-secret:NAMESPACE/VARIABLE` and commands receive it with `<CLI> secret exec` |
+| Everything else the work needs: scratch scripts, raw outputs, drafts, sensitive context other than credentials | `.investigations-private/<id>/`, never shared |
 | Conversation, reasoning, routine progress, dead ends, tone | nowhere; a discarded hypothesis that changes the conclusion is recorded as a finding |
 
 Write at **events**, not at turns: opening, each confirmed fact, a changed conclusion, a decision, a question opened or resolved, a requester contribution (evidence or a request to search), a prepared handoff, closing. After a batch of records, rewrite the current state.
@@ -102,4 +103,4 @@ Publication, absorption and retirement require separate authority and the [canon
 - After publication the published case is the authority; the private directory only supplements it.
 - Keep this skill in English and case content in the cell's note locale.
 - Ticket creation, story publication and other external writes go through `manage-operational-workflow`; commits, pushes and pull requests need their own authorization.
-- Never persist credentials, tokens, keys or cookies: record only that they exist, where they are protected and why they matter.
+- Never persist credentials, tokens, keys or cookies in any file, `.investigations-private/` and `.env` files included: they live in the OS credential store (`<CLI> secret`). Record only their reference, where they are protected and why they matter.
