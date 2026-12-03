@@ -41,4 +41,5 @@ Design decisions are recorded in `docs/adr/`.
 - Discovery keys config entry judgments by a fingerprint of key and value (`entryID`), never the raw value; `loadStore` rekeys raw keys from older stores and `discover run` saves the result.
 - PR snapshots preserve the kernel's `.claude/skills` symlink and require links to resolve inside the snapshot.
 - PR snapshots use `filepath.FromSlash` on targets passed to `os.Root.Symlink` so Windows can follow the links.
+- `kos secret` (`internal/secret`) keeps values only in the OS credential store through go-keyring; the index file holds names only, tests replace `backend` with a fake and never touch the real store, and there is no file fallback.
 - Handoff reconcile marks record the worktree HEAD, which may belong to another task on the branch: a commit counts as imported when the mark reaches it (`merge-base --is-ancestor`), never by matching the task's own commits.

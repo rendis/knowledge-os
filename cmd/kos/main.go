@@ -23,6 +23,7 @@ import (
 	"knowledge-os/internal/inventory"
 	"knowledge-os/internal/kernel"
 	"knowledge-os/internal/release"
+	"knowledge-os/internal/secret"
 	"knowledge-os/internal/vaults"
 )
 
@@ -32,6 +33,10 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		var exit secret.ExitError
+		if errors.As(err, &exit) {
+			os.Exit(exit.Code) // the command kos secret exec ran already reported its own failure
+		}
 		_ = json.NewEncoder(os.Stderr).Encode(map[string]string{"error": err.Error()})
 		os.Exit(1)
 	}
@@ -53,6 +58,7 @@ sync start|commit|status|review|verify|acknowledge|finish|pull --vault PATH ...
 kernel status|update [--dry-run] [--diff] [--force] --vault PATH
 kernel update --all [--dry-run] [--commit]   every remembered vault with an older kernel
 vaults [list] | add PATH | remove PATH | scan DIR [--depth N]   the vaults this machine knows
+secret set|list|delete|exec   local credentials in the OS credential store; vaults name them only
 version [--vault PATH]     this kos, the kernel it carries, the vault's kernel, the latest release
 update [--version X]       install the latest (or a given) kos release in place of this one, then
                            list the remembered vaults and the ones its kernel would update
@@ -86,6 +92,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return emit(stdout, res)
 	case "vaults":
 		return vaults.Run(args[1:], stdout)
+	case "secret":
+		return secret.Run(args[1:], os.Stdin, stdout, stderr)
 	case "init", "adopt":
 		// The vault does not exist yet, or holds no kernel: --vault defaults to the current directory.
 		if e := notices(args, stderr); e != nil {

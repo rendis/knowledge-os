@@ -141,7 +141,7 @@ func checkContent(vault, full, raw string, ix vaultIndex) Result {
 
 	// Leaks are errors in every schema: the case is shareable content.
 	for _, m := range credentials(raw, 3) {
-		add("error", "credential", "remove the credential value ("+firstRunes(m, 24)+"…); keep secrets out of the case; name only where they live")
+		add("error", "credential", "remove the credential value ("+firstRunes(m, 24)+"…); keep secrets out of the case; name only where they live, such as kos-secret:NAMESPACE/VARIABLE")
 	}
 	for _, m := range localPath.FindAllString(raw, 3) {
 		add("error", "local path", "`"+strings.TrimSpace(m)+"` is machine-specific; keep it in the case's private directory or reference a portable source")
@@ -451,7 +451,7 @@ func runCheck(o options, out io.Writer) error {
 }
 
 // envReference matches a value that names where a secret comes from instead of holding it.
-var envReference = regexp.MustCompile(`(?i)[:=]\s*["'` + "`" + `]?(?:process\.env|os\.(?:environ|getenv)|\$\{|\$[A-Z_]|<|env\(|secret(?:s)?\.|vault:|\*{3,})`)
+var envReference = regexp.MustCompile(`(?i)[:=]\s*["'` + "`" + `]?(?:process\.env|os\.(?:environ|getenv)|\$\{|\$[A-Z_]|<|env\(|secret(?:s)?\.|vault:|kos-secret:|\*{3,})`)
 
 // credentials returns up to n credential values in text, skipping references to where a secret lives.
 func credentials(text string, n int) []string {
