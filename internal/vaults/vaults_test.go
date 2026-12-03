@@ -3,6 +3,7 @@ package vaults
 import (
 	"bytes"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -241,4 +242,75 @@ func TestConcurrentRegistrationsKeepEveryVault(t *testing.T) {
 	if got := states(t); len(got) != len(paths) {
 		t.Fatalf("every concurrent registration is kept: %d of %d", len(got), len(paths))
 	}
+}
+
+// draft copies vault v into a PR sync draft as `kos sync start` lays it out: <git dir>/kos-sync/<name>/draft.
+func draft(t *testing.T, v, name string) string {
+	t.Helper()
+	run := filepath.Join(v, ".git", "kos-sync", name)
+	d := filepath.Join(run, "draft")
+	e := filepath.WalkDir(v, func(p string, de fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(v, p)
+		if err != nil || rel == ".git" {
+			return filepath.SkipDir
+		}
+		if de.IsDir() {
+			return os.MkdirAll(filepath.Join(d, rel), 0o755)
+		}
+		if de.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(target, filepath.Join(d, rel))
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(d, rel), b, 0o644)
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+	os.WriteFile(filepath.Join(run, "run.json"), []byte(`{"base_branch":"main","base":"0"}`), 0o644)
+	return canonical(d)
+}
+
+func TestSyncDraftsAreNeverVaults(t *testing.T) {
+	dir := setup(t)
+	v := vault(t, dir, "v", "V")
+	age(t, v)
+	d := draft(t, v, "pending-notes")
+	if _, e := remember(d, false); e == nil || !strings.Contains(e.Error(), "sync draft") {
+		t.Fatalf("a sync draft must not be remembered: %v", e)
+	}
+	if found, e := Scan(dir, 8); e != nil || len(found) != 1 || found[0]["path"] != canonical(v) {
+		t.Fatalf("scan finds the vault only: %v %v", found, e)
+	}
+
+	// An entry left by an older kos is reported with its fix, and kernel update --all never touches it.
+	r, _ := load()
+	r.Vaults = append(r.Vaults, Entry{Path: d, Cell: "V", Added: "2026-11-19"})
+	save(r)
+	if s := states(t)[d]; s.Found != "sync-draft" || !strings.Contains(s.Fix, "vaults remove") {
+		t.Fatalf("a remembered draft is reported with its fix: %+v", s)
+	}
+	if n := Next([]State{{Found: "sync-draft"}}); !strings.Contains(n, "sync draft") {
+		t.Fatalf("next names drafts as drafts: %s", n)
+	}
+	before, _ := os.ReadFile(filepath.Join(d, kernel.LockName))
+	res, e := UpdateAll(kernel.Options{}, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	after, _ := os.ReadFile(filepath.Join(d, kernel.LockName))
+	if !bytes.Equal(before, after) || !strings.Contains(toJSON(res), `"a sync draft, not a vault"`) {
+		t.Fatalf("update --all must skip a draft: %s", toJSON(res))
+	}
+}
+
+func toJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }
