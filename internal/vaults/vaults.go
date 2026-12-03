@@ -104,6 +104,12 @@ func temporary(p string) bool {
 	return false
 }
 
+// syncDraft reports whether p is the draft of a PR sync run (<git dir>/kos-sync/<name>/draft). A draft
+// carries the vault's kernel lock and instance but is a copy for one publication, never a vault.
+func syncDraft(p string) bool {
+	return filepath.Base(p) == "draft" && filepath.Base(filepath.Dir(filepath.Dir(p))) == "kos-sync"
+}
+
 // cellOf returns the cell name when dir holds a knowledge-os vault (a kernel lock and a valid instance).
 func cellOf(dir string) (string, bool) {
 	if _, e := os.Stat(filepath.Join(dir, kernel.LockName)); e != nil {
@@ -161,6 +167,9 @@ func remember(p string, skipTemp bool) (string, error) {
 	if skipTemp && temporary(p) {
 		return "", nil
 	}
+	if syncDraft(p) {
+		return "", fmt.Errorf("%s is a sync draft, not a vault: add the vault that started the run", p)
+	}
 	cell, ok := cellOf(p)
 	if !ok {
 		return "", fmt.Errorf("%s is not a knowledge-os vault: %s and a valid instance.yaml are required", p, kernel.LockName)
@@ -207,7 +216,7 @@ func rememberCell(p, cell string) (string, error) {
 type State struct {
 	Path        string `json:"path"`
 	Cell        string `json:"cell"`
-	Found       string `json:"found"` // yes | missing | not-a-vault | other-cell
+	Found       string `json:"found"` // yes | missing | not-a-vault | other-cell | sync-draft
 	Branch      string `json:"branch,omitempty"`
 	VaultKernel string `json:"vault_kernel,omitempty"`
 	Kernel      string `json:"kernel,omitempty"` // current | outdated | newer, against the kernel kos carries
@@ -219,12 +228,18 @@ func check(v Entry) State {
 	st, e := os.Stat(v.Path)
 	cell, ok := cellOf(v.Path)
 	switch {
+	case syncDraft(v.Path): // a draft, present or retired, is never a vault to look for
+		s.Found = "sync-draft"
 	case e != nil || !st.IsDir():
 		s.Found = "missing"
 	case !ok:
 		s.Found = "not-a-vault"
 	case cell != v.Cell:
 		s.Found = "other-cell"
+	}
+	if s.Found == "sync-draft" {
+		s.Fix = fmt.Sprintf("a sync draft is not a vault: forget it with `kos vaults remove %q`", v.Path)
+		return s
 	}
 	if s.Found != "yes" {
 		s.Fix = fmt.Sprintf("find it with `kos vaults scan <dir>`, or forget it with `kos vaults remove %q`", v.Path)
@@ -310,6 +325,9 @@ func UpdateAll(o kernel.Options, commit bool) (map[string]any, error) {
 		item := map[string]any{"path": s.Path, "cell": s.Cell, "branch": s.Branch, "vault_kernel": s.VaultKernel}
 		results = append(results, item)
 		switch {
+		case s.Found == "sync-draft":
+			item["action"], item["reason"], item["next"] = "skipped", "a sync draft, not a vault", s.Fix
+			continue
 		case s.Found != "yes":
 			item["action"], item["reason"], item["next"] = "skipped", "not found at the recorded path: "+s.Found, s.Fix
 			continue
@@ -442,7 +460,7 @@ func commitKernel(dir string, res map[string]any) (string, error) {
 }
 
 const Help = `vaults [list]              every vault this machine remembers, checked at its recorded path:
-                           found (yes | missing | not-a-vault | other-cell), branch, kernel
+                           found (yes | missing | not-a-vault | other-cell | sync-draft), branch, kernel
                            (current | outdated | newer than the one kos carries) and the fix
 vaults add PATH            remember a vault (any kos command on a vault remembers it too)
 vaults remove PATH         forget a vault
@@ -531,12 +549,14 @@ func Run(args []string, out io.Writer) error {
 
 // Next is the step the list calls for: update the outdated vaults, or find the lost ones.
 func Next(states []State) string {
-	outdated, lost := 0, 0
+	outdated, lost, drafts := 0, 0, 0
 	for _, s := range states {
-		if s.Kernel == "outdated" {
+		switch {
+		case s.Kernel == "outdated":
 			outdated++
-		}
-		if s.Found != "yes" {
+		case s.Found == "sync-draft":
+			drafts++
+		case s.Found != "yes":
 			lost++
 		}
 	}
@@ -547,6 +567,8 @@ func Next(states []State) string {
 		return fmt.Sprintf("%d vault(s) carry an older kernel: `kos kernel update --all --dry-run`, then `--commit` on approval", outdated)
 	case lost > 0:
 		return fmt.Sprintf("%d vault(s) are not at their recorded path: see fix", lost)
+	case drafts > 0:
+		return fmt.Sprintf("%d remembered path(s) are sync drafts, not vaults: see fix", drafts)
 	}
 	return ""
 }
