@@ -285,8 +285,12 @@ func TestSyncDraftsAreNeverVaults(t *testing.T) {
 	if _, e := remember(d, false); e == nil || !strings.Contains(e.Error(), "sync draft") {
 		t.Fatalf("a sync draft must not be remembered: %v", e)
 	}
-	if found, e := Scan(dir, 8); e != nil || len(found) != 1 || found[0]["path"] != canonical(v) {
-		t.Fatalf("scan finds the vault only: %v %v", found, e)
+	// Register is what every kos command run with --vault calls; it must skip the draft as well.
+	skipTemporary = false
+	t.Cleanup(func() { skipTemporary = true })
+	Register(d)
+	if r, _ := load(); len(r.Vaults) != 0 {
+		t.Fatalf("Register remembered a sync draft: %+v", r.Vaults)
 	}
 
 	// An entry left by an older kos is reported with its fix, and kernel update --all never touches it.
@@ -307,6 +311,12 @@ func TestSyncDraftsAreNeverVaults(t *testing.T) {
 	after, _ := os.ReadFile(filepath.Join(d, kernel.LockName))
 	if !bytes.Equal(before, after) || !strings.Contains(toJSON(res), `"a sync draft, not a vault"`) {
 		t.Fatalf("update --all must skip a draft: %s", toJSON(res))
+	}
+
+	// A retired run removes its draft; its old entry is still a draft, not a vault to look for.
+	os.RemoveAll(filepath.Dir(d))
+	if s := states(t)[d]; s.Found != "sync-draft" || strings.Contains(s.Fix, "vaults scan") {
+		t.Fatalf("a removed draft is reported as a draft: %+v", s)
 	}
 }
 

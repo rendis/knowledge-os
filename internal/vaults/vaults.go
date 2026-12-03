@@ -228,10 +228,10 @@ func check(v Entry) State {
 	st, e := os.Stat(v.Path)
 	cell, ok := cellOf(v.Path)
 	switch {
+	case syncDraft(v.Path): // a draft, present or retired, is never a vault to look for
+		s.Found = "sync-draft"
 	case e != nil || !st.IsDir():
 		s.Found = "missing"
-	case syncDraft(v.Path):
-		s.Found = "sync-draft"
 	case !ok:
 		s.Found = "not-a-vault"
 	case cell != v.Cell:
