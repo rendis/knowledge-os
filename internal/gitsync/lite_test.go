@@ -146,6 +146,51 @@ func TestPullRetiresPublishedLiteRun(t *testing.T) {
 			if refs, _ := git(v, "for-each-ref", "refs/heads/sync/sales"); refs != "" {
 				t.Fatalf("candidate branch remains: %q", refs)
 			}
+			if entry := liteEntry(t, res, "sales"); entry["remote"] != "deleted" {
+				t.Fatalf("the published remote branch must be deleted: %v", entry)
+			}
+			if refs, _ := git(origin, "for-each-ref", "refs/heads/sync/sales"); refs != "" {
+				t.Fatalf("remote candidate branch remains: %q", refs)
+			}
+		})
+	}
+}
+
+func TestPullHandlesRemoteCandidateBranch(t *testing.T) {
+	for _, tc := range []string{"absent", "moved"} {
+		t.Run(tc, func(t *testing.T) {
+			v := vault(t)
+			origin := withOrigin(t, v)
+			const note = "10-Sistemas/Sales.md"
+			_, head := publishLite(t, v, origin, "sales", note, "---\ntipo: sistema\n---\n# Sales\n\nVentas.\n", "merge")
+			moved := ""
+			if tc == "absent" {
+				run(t, origin, "update-ref", "-d", "refs/heads/sync/sales")
+			} else {
+				// Someone pushed a commit the base lacks after the merge.
+				var err error
+				moved, err = git(origin, "-c", "user.email=t@t", "-c", "user.name=t", "commit-tree", head+"^{tree}", "-p", head, "-m", "later work")
+				if err != nil {
+					t.Fatal(err)
+				}
+				run(t, origin, "update-ref", "refs/heads/sync/sales", moved)
+			}
+			res := syncResult(t, v, "pull")
+			entry := liteEntry(t, res, "sales")
+			if entry["action"] != "deleted" {
+				t.Fatalf("the local run must still be retired: %v", entry)
+			}
+			tip, _ := git(origin, "for-each-ref", "--format=%(objectname)", "refs/heads/sync/sales")
+			switch tc {
+			case "absent":
+				if entry["remote"] != "absent" || tip != "" {
+					t.Fatalf("an already deleted remote branch must read as absent: %v %q", entry, tip)
+				}
+			case "moved":
+				if !strings.HasPrefix(entry["remote"].(string), "kept:") || tip != moved {
+					t.Fatalf("a remote branch past the candidate must be kept: %v %q", entry, tip)
+				}
+			}
 		})
 	}
 }

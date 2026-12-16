@@ -35,6 +35,7 @@ Design decisions are recorded in `docs/adr/`.
 - PR sync gates read the committed candidate and published base; checkpoints select files from the named draft, never the live index.
 - PR drafts are lite: `run.json` `opened` lists the materialized paths (always the acknowledgements file, or the case directory). `sync commit` refuses an unopened path, because a missing draft file means deletion; `sync open` never overwrites a file already in the draft.
 - `sync start` and `sync pull` retire a lite run only when its candidate is in the fetched base (or every changed path matches the remote tip) and every draft file, and every candidate file under `opened`, matches the candidate byte for byte.
+- Retiring a run deletes its `sync/<name>` branch on origin only with `--force-with-lease` at the published candidate; a remote branch that moved is kept and reported, and a remote failure never fails the command.
 - A full draft from kos before 0.22.42 (no `opened`) is never removed automatically; it is reported for a manual check.
 - `sync start`, `sync open` and `sync commit` refuse a path, or a directory on it, that differs only in letter case from a different candidate entry: a case-insensitive disk would merge them while Git keeps two notes.
 - `sync pull` fast-forwards past uncommitted knowledge paths only when each one the fast-forward touches already equals the incoming state (clean-filtered bytes, or a deletion the remote also made). An up-to-date pull ignores local work.

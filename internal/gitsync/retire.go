@@ -13,10 +13,12 @@ type retireEntry struct {
 	Name   string `json:"name"`
 	Action string `json:"action"`
 	Reason string `json:"reason"`
+	Remote string `json:"remote,omitempty"`
 }
 
 // retireRuns removes lite runs whose candidate is published and whose draft holds
-// nothing the candidate lacks. It runs after a fetch, under the sync lock. Runs with
+// nothing the candidate lacks, with their local branch and, while it still points
+// at the candidate, their branch on origin. It runs after a fetch, under the sync lock. Runs with
 // a full draft from an older kos are only reported. Any doubt keeps the run.
 func retireRuns(vault, store string) []retireEntry {
 	report := []retireEntry{}
@@ -36,8 +38,8 @@ func retireRuns(vault, store string) []retireEntry {
 		if !entry.IsDir() || !slugRE.MatchString(name) {
 			continue
 		}
-		action, reason := retireRun(vault, store, name, parkedHead, bases)
-		report = append(report, retireEntry{name, action, reason})
+		action, reason, remote := retireRun(vault, store, name, parkedHead, bases)
+		report = append(report, retireEntry{name, action, reason, remote})
 	}
 	return report
 }
@@ -48,7 +50,7 @@ func retireRuns(vault, store string) []retireEntry {
 // resumes with the same checks even after its branch was deleted.
 const parkedPrefix = ".retiring-"
 
-func retireRun(vault, store, name, parkedHead string, bases map[string]string) (string, string) {
+func retireRun(vault, store, name, parkedHead string, bases map[string]string) (string, string, string) {
 	live := filepath.Join(store, name)
 	dir := live
 	if parkedHead != "" {
@@ -57,10 +59,10 @@ func retireRun(vault, store, name, parkedHead string, bases map[string]string) (
 	var r prRun
 	body, err := os.ReadFile(filepath.Join(dir, "run.json"))
 	if err != nil || json.Unmarshal(body, &r) != nil || !validOID(r.Base) {
-		return "kept", "unreadable run metadata"
+		return "kept", "unreadable run metadata", ""
 	}
 	if r.legacy() {
-		return "kept", "full draft from a kos version before 0.22.42; check it and delete it by hand"
+		return "kept", "full draft from a kos version before 0.22.42; check it and delete it by hand", ""
 	}
 	base, ok := bases[r.BaseBranch]
 	if !ok {
@@ -68,33 +70,33 @@ func retireRun(vault, store, name, parkedHead string, bases map[string]string) (
 		bases[r.BaseBranch] = base
 	}
 	if base == "" {
-		return "kept", "remote base unavailable"
+		return "kept", "remote base unavailable", ""
 	}
 	ref := "refs/heads/sync/" + name
 	details, err := gitOutput(vault, "for-each-ref", "--format=%(objectname)%00%(worktreepath)", ref)
 	if err != nil {
-		return "kept", "could not read the candidate branch"
+		return "kept", "could not read the candidate branch", ""
 	}
 	head, hasRef := parkedHead, details != ""
 	if hasRef {
 		fields := strings.Split(strings.TrimSuffix(details, "\n"), "\x00")
 		switch {
 		case len(fields) != 2 || !validOID(fields[0]):
-			return "kept", "candidate branch unreadable"
+			return "kept", "candidate branch unreadable", ""
 		case fields[1] != "":
-			return "kept", "candidate branch is checked out in a worktree"
+			return "kept", "candidate branch is checked out in a worktree", ""
 		case parkedHead != "" && fields[0] != parkedHead:
-			return "kept", "branch reused since the run was parked; parked copy left in place"
+			return "kept", "branch reused since the run was parked; parked copy left in place", ""
 		}
 		head = fields[0]
 	} else if parkedHead == "" {
-		return "kept", "candidate branch missing"
+		return "kept", "candidate branch missing", ""
 	}
 	if head == r.Base {
-		return "kept", "no checkpoint yet"
+		return "kept", "no checkpoint yet", ""
 	}
 	if !published(vault, r.Base, head, base) {
-		return "kept", "candidate not in the remote base"
+		return "kept", "candidate not in the remote base", ""
 	}
 	if reason := draftPending(vault, head, filepath.Join(dir, "draft"), r.Opened); reason != "" {
 		return restore(dir, live, reason)
@@ -102,10 +104,10 @@ func retireRun(vault, store, name, parkedHead string, bases map[string]string) (
 	if parkedHead == "" {
 		park := filepath.Join(store, parkedPrefix+head+"-"+name)
 		if _, err := os.Lstat(park); !errors.Is(err, fs.ErrNotExist) {
-			return "kept", "a previous retirement of this candidate is pending"
+			return "kept", "a previous retirement of this candidate is pending", ""
 		}
 		if err := os.Rename(live, park); err != nil {
-			return "kept", "could not park the run for removal"
+			return "kept", "could not park the run for removal", ""
 		}
 		dir = park
 		// Re-check after parking: a write that landed before the move is kept.
@@ -119,18 +121,45 @@ func retireRun(vault, store, name, parkedHead string, bases map[string]string) (
 		}
 	}
 	if err := os.RemoveAll(dir); err != nil {
-		return "incomplete", "branch removed; parked draft could not be removed"
+		return "incomplete", "branch removed; parked draft could not be removed", deleteRemoteCandidate(vault, name, head)
 	}
-	return "deleted", "candidate published and draft fully checkpointed"
+	return "deleted", "candidate published and draft fully checkpointed", deleteRemoteCandidate(vault, name, head)
 }
 
-func restore(dir, live, reason string) (string, string) {
-	if _, err := os.Lstat(live); dir != live && errors.Is(err, fs.ErrNotExist) {
-		if err := os.Rename(dir, live); err != nil {
-			return "kept", reason + "; left parked as " + filepath.Base(dir)
+// deleteRemoteCandidate removes origin's sync/<name> after its run is retired, only
+// while the remote branch still points at the published candidate, so the push
+// cannot drop a commit the base lacks. A moved or unreadable branch is kept.
+func deleteRemoteCandidate(vault, name, head string) string {
+	ref := "refs/heads/sync/" + name
+	out, err := git(vault, "ls-remote", "--heads", "origin", ref)
+	if err != nil {
+		return "kept: could not read the remote branch"
+	}
+	tip := ""
+	for _, line := range strings.Split(out, "\n") {
+		if oid, got, ok := strings.Cut(line, "\t"); ok && got == ref {
+			tip = oid
 		}
 	}
-	return "kept", reason
+	switch {
+	case tip == "":
+		return "absent"
+	case tip != head:
+		return "kept: remote branch differs from the published candidate"
+	}
+	if _, err := git(vault, "push", "--quiet", "--force-with-lease="+ref+":"+head, "origin", ":"+ref); err != nil {
+		return "kept: could not delete the remote branch"
+	}
+	return "deleted"
+}
+
+func restore(dir, live, reason string) (string, string, string) {
+	if _, err := os.Lstat(live); dir != live && errors.Is(err, fs.ErrNotExist) {
+		if err := os.Rename(dir, live); err != nil {
+			return "kept", reason + "; left parked as " + filepath.Base(dir), ""
+		}
+	}
+	return "kept", reason, ""
 }
 
 // published: the candidate is in the remote base, or every path it changed has the
