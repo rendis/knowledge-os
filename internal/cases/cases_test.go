@@ -124,6 +124,32 @@ func TestCheckGatesEvidenceReferencesLinksAndLeaks(t *testing.T) {
 	}
 }
 
+func TestCheckWarnsAboutUnabsorbedFindingsInPublishedCases(t *testing.T) {
+	v := vault(t)
+	marked := strings.Replace(caseText(""), "- **F-001** — Demostrada por E-001.", "- **F-001** — El servicio valida el cliente. Demostrada por E-001. Para el vault: [[orders]].\n- **F-002** — Demostrada por E-001.", 1)
+	for _, tc := range []struct {
+		name, path, text string
+		warn             bool
+	}{
+		{"unpublished", ".investigations/20260925-100000-ordenes/investigation.md", marked, false},
+		{"published", "investigations/20260925-100000-ordenes/investigation.md", marked, true},
+		{"absorbed", "investigations/20260925-100000-ordenes/investigation.md", strings.Replace(marked, "[[orders]].", "[[orders]]. — absorbida 2026-12-16", 1), false},
+		{"superseded", "investigations/20260925-100000-ordenes/investigation.md", strings.Replace(marked, "[[orders]].", "[[orders]]. — reemplazado por F-002", 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write(t, v, tc.path, tc.text)
+			r, _ := Check(v, tc.path)
+			if !r.OK {
+				t.Fatalf("an unabsorbed finding must not block: %s", issues(r, "error"))
+			}
+			if got := strings.Contains(issues(r, "warning"), "F-001: marked for [[orders]] but not absorbed"); got != tc.warn {
+				t.Fatalf("warning=%v, want %v: %+v", got, tc.warn, r.Issues)
+			}
+			_ = os.RemoveAll(filepath.Join(v, filepath.Dir(tc.path)))
+		})
+	}
+}
+
 func TestListFindsRetiredCasesInHistory(t *testing.T) {
 	v := vault(t)
 	write(t, v, "investigations/20260801-090000-old/investigation.md", caseText(""))

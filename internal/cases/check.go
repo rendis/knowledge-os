@@ -307,6 +307,22 @@ func checkContent(vault, full, raw string, ix vaultIndex) Result {
 		add("review", f[0], f[1])
 	}
 
+	// A published case hands its durable knowledge to the vault: a finding marked for a
+	// note stays pending until it is absorbed there, or superseded.
+	if published := strings.HasPrefix(filepath.ToSlash(r.Path), "investigations/"); published {
+		for _, line := range strings.Split(body, "\n") {
+			m := recordDef.FindStringSubmatch(line)
+			if m == nil || !strings.HasPrefix(m[1], "F-") {
+				continue
+			}
+			t := forVaultMark.FindStringSubmatch(line)
+			if t == nil || settled(line) {
+				continue
+			}
+			add("warning", m[1], "marked for "+t[1]+" but not absorbed: update that note and run investigation absorb, or supersede the finding")
+		}
+	}
+
 	r.OK = true
 	for _, i := range r.Issues {
 		if i.Severity == "error" {
@@ -466,4 +482,14 @@ func credentials(text string, n int) []string {
 		}
 	}
 	return out
+}
+
+// settled reports a record line already absorbed or superseded, in any notes locale.
+func settled(line string) bool {
+	for _, l := range labels {
+		if strings.Contains(line, " — "+l["absorbed"]) || strings.Contains(line, " — "+l["superseded"]) {
+			return true
+		}
+	}
+	return false
 }
