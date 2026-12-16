@@ -1093,11 +1093,21 @@ func pull(o opts, out io.Writer) (err error) {
 	upToDate := upstream == head || upstream == mb && branch != o.base
 	accepted := []string{}
 	// Nothing moves when the checkout is up to date, so local work is no obstacle.
-	if len(d) > 0 && !upToDate {
-		if !fastForward {
-			return fmt.Errorf("uncommitted knowledge changes %v: commit them on a sync/ branch first", d)
+	if len(d) > 0 && !upToDate && !fastForward {
+		return fmt.Errorf("uncommitted knowledge changes %v: commit them on a sync/ branch first", d)
+	}
+	if fastForward {
+		// Every pending path the fast-forward touches counts, not only knowledge
+		// paths: a kernel file updated in place must equal the incoming version too.
+		files, err := pendingFiles(o.vault)
+		if err != nil {
+			return err
 		}
-		accepted, err = acceptPublished(o.vault, head, upstream, d)
+		pending := make([]string, 0, len(files))
+		for _, file := range files {
+			pending = append(pending, file.path)
+		}
+		accepted, err = acceptPublished(o.vault, head, upstream, pending)
 		if err != nil {
 			return err
 		}
@@ -1186,7 +1196,7 @@ func acceptPublished(vault, head, upstream string, dirtyPaths []string) ([]strin
 		}
 	}
 	if len(refuse) > 0 {
-		return nil, fmt.Errorf("uncommitted knowledge changes %v differ from the incoming files or are staged: commit them on a sync/ branch first", refuse)
+		return nil, fmt.Errorf("uncommitted changes %v differ from the incoming files or are staged: commit them on a sync/ branch first", refuse)
 	}
 	for _, path := range accept {
 		if _, err := git(vault, "cat-file", "-e", head+":"+path); err == nil {

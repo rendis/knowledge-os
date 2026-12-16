@@ -263,6 +263,42 @@ func TestPullAcceptsLocalEditsThatMatchIncoming(t *testing.T) {
 	}
 }
 
+func TestPullAcceptsKernelFilesThatMatchIncoming(t *testing.T) {
+	v := vault(t)
+	origin := withOrigin(t, v)
+	const kernel = "VERSION"
+	writer := t.TempDir()
+	run(t, writer, "clone", "-q", origin, ".")
+	run(t, writer, "config", "user.name", "w")
+	run(t, writer, "config", "user.email", "w@w")
+	write(t, writer, kernel, "9.9.9\n")
+	run(t, writer, "add", "-A")
+	run(t, writer, "commit", "-qm", "kernel update")
+	run(t, writer, "push", "-q", "origin", "main")
+
+	// kos kernel update wrote the same bytes into the live checkout before the merge.
+	write(t, v, kernel, "9.9.9\n")
+	res := syncResult(t, v, "pull")
+	if res["status"] != "fast-forwarded" || len(asList(res["accepted_local"])) != 1 {
+		t.Fatalf("a kernel file equal to the incoming one must be accepted: %v", res)
+	}
+	if status, _ := git(v, "status", "--porcelain", "--", kernel); status != "" {
+		t.Fatalf("accepted kernel file must be clean after the pull: %q", status)
+	}
+
+	// A kernel file that differs from the incoming one refuses with a clear error.
+	write(t, writer, kernel, "9.9.10\n")
+	run(t, writer, "commit", "-qam", "next kernel")
+	run(t, writer, "push", "-q", "origin", "main")
+	write(t, v, kernel, "local\n")
+	if _, err := call(t, "pull", "--vault", v); err == nil || !strings.Contains(err.Error(), "differ from the incoming") {
+		t.Fatalf("a differing kernel file must refuse the pull: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(v, kernel)); string(b) != "local\n" {
+		t.Fatalf("refused pull changed the local kernel file: %q", b)
+	}
+}
+
 func TestPullRefusesLocalEditsThatDifferFromIncoming(t *testing.T) {
 	v := vault(t)
 	origin := withOrigin(t, v)
