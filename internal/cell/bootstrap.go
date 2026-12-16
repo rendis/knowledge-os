@@ -71,7 +71,7 @@ func homeGuidance(locale string) string {
 
 var startingIgnores = []string{".DS_Store", ".obsidian/workspace.json", ".obsidian/workspace-mobile.json", "/" + personal,
 	"/.investigations/", "/.investigations-private/", "/.operations/", "/.knowledge-os-config.yaml",
-	"/.knowledge-os-config.*.tmp", "/.plan/", "/.scratch/", "/output/", "__pycache__/"}
+	"/.knowledge-os-config.yaml.lock", "/.knowledge-os-config.*.tmp", "/.plan/", "/.scratch/", "/output/", "__pycache__/"}
 
 // bootstrap writes what a new cell owns: the folders, instance.yaml, Home, one note per system, the
 // index notes and the ignore rules. The kernel itself is written by kernel.Update.

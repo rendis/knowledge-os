@@ -5,6 +5,7 @@
 /.investigations-private/
 /.operations/
 /.knowledge-os-config.yaml
+/.knowledge-os-config.yaml.lock
 /.knowledge-os-config.*.tmp
 .knowledge-os.lock.yaml
 /output/

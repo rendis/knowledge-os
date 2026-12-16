@@ -436,7 +436,7 @@ func claudeSkillsLink(vault string) error {
 }
 
 var ignored = []string{"/AGENTS.personal.md", "/.investigations/", "/.investigations-private/", "/.operations/",
-	"/.knowledge-os-config.yaml", "/.knowledge-os-config.*.tmp", "/.agents/state/discovery/", "/.plan/", "/.scratch/", "/.venv/"}
+	"/.knowledge-os-config.yaml", "/.knowledge-os-config.yaml.lock", "/.knowledge-os-config.*.tmp", "/.agents/state/discovery/", "/.plan/", "/.scratch/", "/.venv/"}
 
 type settingsFile struct {
 	path     string
