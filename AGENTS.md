@@ -1,8 +1,14 @@
-# How to work here
+<!-- knowledge-os:start - the framework. An update replaces this block: write what is yours below it. -->
 
-This folder holds what the team knows about **<domain>** that its code does not say. The code is in the repositories listed at the end.
+# Framework: how to work here
 
-<!-- knowledge-os:start - an update replaces this block. Write what is particular to the domain outside it. -->
+This folder holds what a team knows about its systems and their code does not say. The second part of this file says which systems.
+
+## Personal instructions
+
+At the start of a session read `AGENTS.personal.md`, if it exists: @AGENTS.personal.md
+
+It says how this user likes to work, and gives way only to what they ask now and to the evidence and limits below. Offer to save there any lasting preference they state. Never create a `CLAUDE.md`: it would hide this file.
 
 ## Evidence
 
@@ -17,7 +23,7 @@ Apply this to every answer, case and note.
 
 ## Where to look
 
-- **What the code or its configuration says** (how something works, who publishes, calls or consumes, what breaks if it changes): go straight to the repositories. Read each at its reference branch: `git -C <path> grep <pattern> origin/HEAD`, `git -C <path> show origin/HEAD:<file>`.
+- **What the code or its configuration says** (how something works, who publishes, calls or consumes, what breaks if it changes): go straight to the repositories. `REPOSITORIES.md` lists them, and `AGENTS.personal.md` says in which folder this user has them cloned. Look only there, never in the rest of the disk: if it is not set, ask and save it; if a repository is missing, offer to clone it. Read each at its reference branch: `git -C <path> grep <pattern> origin/HEAD`, `git -C <path> show origin/HEAD:<file>`.
 - **What the code cannot say** (what production does, what was observed, decided, tried or agreed, incidents, procedures): search `notes/` and `cases/` for the words of the question (`grep -ril <word> notes cases`), and open what bears on it. A dated observation there is an answer: give it with its date and its file. Go back to the live source when two disagree, when it may have changed since, or when someone will act on it.
 
 When a survey splits into independent parts, such as several repositories or sources, give each to a subagent in parallel, with a bounded question and the model and effort its task needs. Reconcile what they return before you conclude.
@@ -38,7 +44,7 @@ To close: move what others will need to `notes/`, close its worktrees with `deve
 
 ## Write a note
 
-What others will need after the case goes to `notes/`, in the note that already owns the subject or a new one: the fact, its date and where it was seen, with a link to the case. Do not write what the code already says.
+What others will need after the case goes to `notes/`, in the note that already owns the subject or a new one: the fact, its date and where it was seen, with a link to the case. Do not write what the code already says. Only a rule that every session must follow goes in the second part of this file.
 
 ## Limits
 
@@ -48,12 +54,18 @@ What others will need after the case goes to `notes/`, in the note that already 
 
 <!-- knowledge-os:end -->
 
-## Sources
+# Domain: <name>
 
-Repositories, cloned in `<path>/`:
+<What these systems do, in one or two sentences.>
 
-- `<repository>`: <what it is for>
+## Live sources
 
-Live sources, and the skill or note that says how to reach each:
+What each is for, and the skill or note that says how to reach it:
 
 - <logs, database, tracker>: <skill or note>
+
+## Rules of this domain
+
+Only what every session must follow. Facts, such as the unit of an amount, go in `notes/`.
+
+- <rule>

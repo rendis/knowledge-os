@@ -1,6 +1,9 @@
 # Code of open cases: each folder is a worktree of another repository.
 /.work/
 
+# How each person likes to work.
+/AGENTS.personal.md
+
 .env
 .env.*
 .DS_Store

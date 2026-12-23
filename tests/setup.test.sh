@@ -1,50 +1,112 @@
 #!/usr/bin/env bash
-# Tests setup.sh on throwaway repositories, with a stand-in for Railguard that records what it is asked.
+# Tests setup.sh and the script that opens a worktree, on throwaway repositories, with a stand-in for
+# Railguard that records what it is asked. The questions are answered with keys in a real terminal.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 box=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$box"' EXIT
 export HOME="$box" GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@x GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@x
 export VERSION=0.4.0; failed=0
-ok() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi; }
+ok() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; sed 's/^/      /' "$box/out"; failed=1; fi; }
 
 mkdir "$box/bin"; cat >"$box/bin/railguard" <<'R'
 #!/usr/bin/env bash
 [ "$1" != --version ] || { echo "$VERSION"; exit; }
-cd "$2" || exit 1; shift 2
+if [ "$1" = --cwd ]; then cd "$2" || exit 1; shift 2; fi
+case "$*" in *cobol*) echo "Unknown language: cobol"; exit 2 ;; *--plan-only*) exit ;; esac
 echo "$*" >>"$HOME/asked"
-[ "$1" != remove ] || rm -r .railguard/project.yaml
+case "$1" in
+  init) mkdir -p .railguard/bin; printf 'scope: repositories\nselections:\n  - ref: verification-profile:go-quality\n' >.railguard/project.yaml; cp "$0" .railguard/bin/railguard ;;
+  remove) rm -r .railguard/project.yaml .railguard/bin ;;
+  connect) echo "${2:-all}: checked on pre-commit." ;;
+esac
 R
 chmod +x "$box/bin/railguard"; export PATH="$box/bin:$PATH"
-setup() { "$root/setup.sh" "$@" </dev/null >"$box/out" 2>&1; }
+setup() { rm -f "$box/asked"; "$root/setup.sh" "$@" </dev/null >"$box/out" 2>&1; }
+asked() { cat "$box/asked" 2>/dev/null; }
 commit() { git -C "$1" add -A && git -C "$1" commit -qm "${2:-change}" >"$box/out" 2>&1; }
+# type <keys> <command>: runs it in a terminal and sends one group of keys after each question
+type_in() {
+  rm -f "$box/asked"
+  python3 -I - "$@" >"$box/out" 2>&1 <<'P'
+import os, pty, select, sys, time
+keys, command = sys.argv[1].split("|"), sys.argv[2:]
+pid, terminal = pty.fork()
+if pid == 0: os.execvp(command[0], command)
+seen, end = b"", time.time() + 30
+while time.time() < end:
+    if not select.select([terminal], [], [], .1)[0]: continue
+    try: data = os.read(terminal, 65536)
+    except OSError: break
+    if not data: break
+    os.write(1, data); seen += data
+    question = seen.rfind("◆".encode())
+    if keys and question >= 0 and ("No ".encode() in seen[question:] or b"Folder" in seen[question:]):
+        os.write(terminal, keys.pop(0).encode().decode("unicode_escape").encode()); seen = b""
+if time.time() >= end: os.kill(pid, 9)
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+P
+}
 
 # Create
 d="$box/it's a domain"
 ok "asks for the choice when there is no terminal" '! setup "$d" && [ ! -e "$d" ]'
-ok "refuses a folder that is something else" 'mkdir "$box/other" && echo x >"$box/other/a" && ! setup "$box/other" --railguard && [ "$(ls -A "$box/other")" = a ]'
-ok "refuses an old Railguard and writes nothing" '! VERSION=0.3.1 setup "$d" --railguard && [ ! -e "$d" ]'
+ok "refuses a folder that is something else" 'mkdir "$box/other" && echo x >"$box/other/a" && ! setup "$box/other" --no-railguard && [ "$(ls -A "$box/other")" = a ]'
+ok "refuses an old Railguard, says what to run and writes nothing" '! VERSION=0.3.1 setup "$d" --railguard -- go && grep -q "railguard self-update" "$box/out" && [ ! -e "$d" ]'
+ok "refuses to integrate Railguard without saying what to check" '! setup "$d" --railguard && grep -q -- "--railguard -- go" "$box/out" && [ ! -e "$d" ]'
+ok "refuses options that Railguard rejects and writes nothing" '! setup "$d" --railguard -- cobol && grep -q "Unknown language" "$box/out" && [ ! -e "$d" ]'
 ok "creates a domain without Railguard" 'setup "$d" --no-railguard && [ ! -e "$d/.railguard" ] && [ -f "$d/.claude/skills/develop/SKILL.md" ]'
+ok "prints no colors outside a terminal" '! grep -q "$(printf "\033")" "$box/out"'
+ok "gives each person a file that Git ignores" '[ -f "$d/AGENTS.personal.md" ] && git -C "$d" check-ignore -q AGENTS.personal.md && grep -q "@AGENTS.personal.md" "$d/AGENTS.md"'
+ok "leaves the place of the clones for later when nobody says it" 'grep -qx "Repositories cloned in: not set" "$d/AGENTS.personal.md" && grep -q "not set" "$box/out"'
+ok "separates the list of repositories from where each person has them" '[ -f "$d/REPOSITORIES.md" ] && ! git -C "$d" check-ignore -q REPOSITORIES.md && grep -q REPOSITORIES.md "$d/AGENTS.md"'
+mkdir -p "$box/my repos/one/.git" "$box/my repos/two/.git" "$box/my repos/group/three/.git"
+ok "refuses a place that does not exist and writes nothing" '! setup "$box/n" --clones "$box/nope" --no-railguard && [ ! -e "$box/n" ]'
+ok "saves the place of the clones for this person only" 'setup "$box/n" --clones "$box/my repos" --no-railguard && grep -qx "Repositories cloned in: ~/my repos" "$box/n/AGENTS.personal.md" && grep -q "2 repositories there" "$box/out" && ! grep -rq "my repos" "$box/n/AGENTS.md" "$box/n/REPOSITORIES.md"'
 commit "$d"
 
 # Update
-printf '# Pay\n\nOurs.\n\n' >"$box/head"; sed '1,/^This folder/d' "$d/AGENTS.md" | sed 's/^Repositories, .*/Repositories: mine/; s/^Apply this to every.*/old text/' >"$box/rest"
-cat "$box/head" "$box/rest" >"$d/AGENTS.md"; echo /mine/ >>"$d/.gitignore"; echo fact >"$d/notes/n.md"; echo old >"$d/.agents/skills/develop/gone.md"
+{ printf '# Pay\n\nOurs.\n\n'; sed 's/^Apply this to every.*/old text/; s/^# Domain.*/# Domain: mine/' "$d/AGENTS.md"; } >"$box/new"; cp "$box/new" "$d/AGENTS.md"
+echo /mine/ >>"$d/.gitignore"; echo fact >"$d/notes/n.md"; echo old >"$d/.agents/skills/develop/gone.md"; echo "- in Spanish" >"$d/AGENTS.personal.md"
 mkdir -p "$d/.agents/skills/own"; echo own >"$d/.agents/skills/own/SKILL.md"
 ok "refuses while common files have uncommitted changes" '! setup "$d" && grep -q "old text" "$d/AGENTS.md" && grep -q AGENTS.md "$box/out"'
 commit "$d"
-ok "updates the block and only the block" 'setup "$d" && grep -q "^Apply this to every" "$d/AGENTS.md" && ! grep -q "old text" "$d/AGENTS.md" && grep -q "^Ours" "$d/AGENTS.md" && grep -q "Repositories: mine" "$d/AGENTS.md"'
-ok "leaves the domain's own files" '[ "$(cat "$d/notes/n.md" "$d/.agents/skills/own/SKILL.md")" = "$(printf "fact\nown")" ] && grep -qx /mine/ "$d/.gitignore"'
+ok "updates the block and only the block" 'setup "$d" && grep -q "^Apply this to every" "$d/AGENTS.md" && ! grep -q "old text" "$d/AGENTS.md" && grep -q "^Ours" "$d/AGENTS.md" && grep -q "^# Domain: mine" "$d/AGENTS.md"'
+ok "says which files changed" 'grep -q "~ AGENTS.md" "$box/out" && grep -q -- "- .agents/skills/develop/gone.md" "$box/out"'
+ok "leaves the domain's and the person's own files" '[ "$(cat "$d/notes/n.md" "$d/.agents/skills/own/SKILL.md" "$d/AGENTS.personal.md")" = "$(printf "fact\nown\n- in Spanish")" ] && grep -qx /mine/ "$d/.gitignore"'
 ok "drops a common file the template no longer has" '[ ! -e "$d/.agents/skills/develop/gone.md" ]'
+commit "$d"; echo "| api | Payments | url |" >>"$d/REPOSITORIES.md"
+ok "keeps the list of repositories, and adds the place to an older personal file" 'setup "$d" --clones "~/my repos" && grep -q "^| api" "$d/REPOSITORIES.md" && [ "$(cat "$d/AGENTS.personal.md")" = "$(printf "%s\n" "- in Spanish" "" "Repositories cloned in: ~/my repos")" ]'
 commit "$d"
-ok "changes nothing when it is up to date" 'setup "$d" && [ -z "$(git -C "$d" status --porcelain)" ] && [ ! -e "$d/.railguard" ]'
+ok "moves it, keeping one line" 'setup "$d" --clones "$box" && [ "$(grep -c "^Repositories cloned in:" "$d/AGENTS.personal.md")" = 1 ] && grep -q "^- in Spanish" "$d/AGENTS.personal.md"'
+commit "$d"
+ok "changes nothing when it is up to date" 'setup "$d" && grep -q "already up to date" "$box/out" && [ -z "$(git -C "$d" status --porcelain)" ] && [ ! -e "$d/.railguard" ]'
 
-# Railguard, with a case already open
-clone="$box/clone"; git init -q -b main "$clone"; echo a >"$clone/a"; commit "$clone" start
-git init -q --bare "$d/.work/.git"; w="$d/.work/c/clone"; git -C "$clone" worktree add -q -b fix "$w"
-ok "without a terminal, says how to configure Railguard" 'setup "$d" --railguard && grep -q "does not check anything yet" "$box/out" && [ ! -e "$box/asked" ]'
-mkdir -p "$d/.railguard/repositories"; echo "scope: repositories" >"$d/.railguard/project.yaml"; echo x >"$d/.railguard/repositories/clone.yaml"
-commit "$d"
-ok "keeps what is configured and connects the open cases" 'setup "$d" && [ "$(cat "$box/asked")" = "connect $w" ] && [ -z "$(git -C "$d" status --porcelain)" ]'
-rm "$box/asked"
-ok "takes Railguard out, first of the open cases" 'setup "$d" --no-railguard && [ "$(cat "$box/asked")" = "$(printf "connect --off %s\nremove --all --yes" "$w")" ] && [ ! -e "$d/.railguard" ]'
+# Railguard
+ok "passes the options on and configures without asking" 'setup "$d" --railguard -- go --harness codex && [ "$(asked)" = "$(printf "init --repositories go --harness codex --yes\nconnect")" ] && grep -q "verification-profile:go-quality" "$box/out"'
+mkdir "$d/.railguard/repositories"; echo x >"$d/.railguard/repositories/clone.yaml"; commit "$d"
+ok "keeps what is configured and connects the open cases" 'setup "$d" && [ "$(asked)" = connect ] && [ -z "$(git -C "$d" status --porcelain)" ]'
+
+# The code of a case
+clone="$box/clone"; git init -q --bare -b main "$box/remote"; git init -q -b main "$clone"; echo a >"$clone/a"; commit "$clone" start
+git -C "$clone" remote add origin "$box/remote"; git -C "$clone" push -q origin main main:theirs; rm "$box/asked"
+open() { "$d/.claude/skills/develop/scripts/open.sh" "$@" >"$box/out" 2>&1; }
+ok "opens a new branch in .work and connects it" 'open c "$clone" fix && [ "$(git -C "$d/.work/c/clone" branch --show-current)" = fix ] && [ "$(asked)" = "connect $d/.work/c/clone" ]'
+ok "protects the domain from a Git command between worktrees" '! git -C "$d/.work/c" status >/dev/null 2>&1'
+ok "refuses to open it twice" '! open c "$clone" other'
+git -C "$clone" worktree remove "$d/.work/c/clone"
+ok "continues a branch of the clone, and one of the remote" 'open c "$clone" fix && open e "$clone" theirs && [ "$(git -C "$d/.work/e/clone" rev-parse --abbrev-ref "theirs@{upstream}")" = origin/theirs ]'
+ok "refuses a case outside its folder" '! open ../x "$clone" b && ! open a/b "$clone" b'
+ok "takes Railguard out" 'setup "$d" --no-railguard && [ "$(asked)" = "remove --all --yes" ] && [ ! -e "$d/.railguard" ]'
+
+# In a terminal
+ok "a plain Enter leaves Railguard out" 'type_in "\r|\r" "$root/setup.sh" "$box/t1" && [ ! -e "$box/t1/.railguard" ] && [ -z "$(asked)" ]'
+ok "an arrow and Enter opens Railguard's own questions" 'type_in "\r|\x1b[D\r" "$root/setup.sh" "$box/t2" && [ "$(asked)" = "$(printf "init --repositories\nconnect")" ]'
+ok "asks for the folder" 'type_in "~/t3\r|\r|n\r" "$root/setup.sh" && [ -f "$box/t3/AGENTS.md" ]'
+ok "asks where the clones are, and again when it is not a folder" 'type_in "nope\r|~/my repos\r|n\r" "$root/setup.sh" "$box/t4" && grep -qx "Repositories cloned in: ~/my repos" "$box/t4/AGENTS.personal.md"'
+ok "does not ask again what it knows" 'commit "$box/t4" && type_in "\r" "$root/setup.sh" "$box/t4" && ! grep -q "have its repositories cloned" "$box/out"'
+rm -rf "$box/published"; git init -q "$box/published"; (cd "$root" && git ls-files -co --exclude-standard -z | xargs -0 tar -cf - ) | tar -xf - -C "$box/published"; commit "$box/published"
+export KNOWLEDGE_OS_REPO="file://$box/published" SCRIPT="$root/setup.sh"
+ok "installs from the published script, without a clone" '(cd "$box" && cat "$SCRIPT" | bash -s -- "$box/p1" --no-railguard) >"$box/out" 2>&1 && [ -f "$box/p1/cases/_template.md" ]'
+ok "and still asks in a terminal" 'type_in "\r|y\r" bash -c "cat \"\$SCRIPT\" | bash -s -- ~/p2" && [ "$(asked)" = "$(printf "init --repositories\nconnect")" ]'
+ok "a script cut short does nothing" 'head -c 9000 "$SCRIPT" | bash -s -- "$box/p3" --no-railguard >"$box/out" 2>&1; [ ! -e "$box/p3" ]'
 exit $failed

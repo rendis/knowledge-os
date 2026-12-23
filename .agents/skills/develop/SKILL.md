@@ -5,22 +5,17 @@ description: Change code in one of the domain's repositories without leaving thi
 
 # Develop
 
-Each repository a case changes gets a Git worktree in `.work/<case>/<repo>/`, on its own branch. The clones listed in `AGENTS.md` are for reading: do not edit them.
+Each repository a case changes gets a Git worktree in `.work/<case>/<repo>/`, on its own branch. The user's clones are for reading: do not edit them.
 
 ## Open
 
-A work item without a case gets one first. Then, from this folder:
+A work item without a case gets one first. Then, for each repository it changes:
 
 ```bash
-[ -e .work/.git ] || git init -q --bare .work/.git
-git -C <clone> fetch origin
-git -C <clone> worktree add --no-track -b <branch> "$PWD/.work/<case>/<repo>" origin/HEAD
-[ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect .work/<case>/<repo>
+.agents/skills/develop/scripts/open.sh <case> <clone> <branch>
 ```
 
-The last line connects the checks of [Railguard](https://github.com/rendis/agent-railguard), when this folder uses it, to that worktree alone, and says what will check a commit. If it says that nothing will, or that a language has no checks, tell the user.
-
-The first line is a guard: a Git command run by mistake between worktrees fails there instead of acting on this folder's repository. To continue a branch that exists, replace `--no-track -b <branch>` and `origin/HEAD` with its name.
+It creates the worktree on that branch, continuing it if it exists, and connects the checks of [Railguard](https://github.com/rendis/agent-railguard) when this folder uses it. If it says that nothing checks the commits, or that a language has no checks, tell the user. For a worktree opened another way, run `.railguard/bin/railguard connect`: it connects every one in `.work/`.
 
 ## Work
 
