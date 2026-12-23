@@ -44,8 +44,8 @@ It replaces only the common files: the marked block of `AGENTS.md`, `cases/_temp
 
 Instructions guide the agent; they do not guarantee anything. With [Railguard](https://github.com/rendis/agent-railguard) integrated, each commit and push from `.work/` runs deterministic checks, and one that fails stops it.
 
-1. Say yes to the question of `setup.sh`, or use `--railguard`. It opens Railguard's wizard.
-2. Choose **Configure the repositories below this folder**, the languages they use, and then the checks, skills and agents.
+1. Say yes to the question of `setup.sh`, or use `--railguard`.
+2. Choose the languages of your repositories, and then the checks, skills and agents. Where they go is already decided.
 3. Commit `.railguard` with the rest of the domain.
 
 From then on the agent connects each worktree it opens. To change what is checked, run `railguard` in the domain. `--no-railguard` takes it out. Open cases follow both.

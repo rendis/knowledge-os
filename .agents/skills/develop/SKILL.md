@@ -18,7 +18,7 @@ git -C <clone> worktree add --no-track -b <branch> "$PWD/.work/<case>/<repo>" or
 [ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect .work/<case>/<repo>
 ```
 
-The last line connects the checks of [Railguard](https://github.com/rendis/agent-railguard), when this folder uses it, to that worktree alone, and says what will check a commit. If it says that nothing will, tell the user.
+The last line connects the checks of [Railguard](https://github.com/rendis/agent-railguard), when this folder uses it, to that worktree alone, and says what will check a commit. If it says that nothing will, or that a language has no checks, tell the user.
 
 The first line is a guard: a Git command run by mistake between worktrees fails there instead of acting on this folder's repository. To continue a branch that exists, replace `--no-track -b <branch>` and `origin/HEAD` with its name.
 

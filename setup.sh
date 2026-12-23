@@ -102,7 +102,7 @@ while IFS= read -r line; do
   [ -z "$line" ] || grep -qxF -- "$line" "$folder/.gitignore" || printf '%s\n' "$line" >>"$folder/.gitignore"
 done <"$template/.gitignore"
 
-# --- Railguard: its own wizard asks what to check; this script only opens it.
+# --- Railguard: it asks what to check; this script only says that the code is in the repositories below.
 
 connect() { # [--off]: the cases that are open follow the choice
   for work in "$folder"/.work/*/*/; do
@@ -111,7 +111,7 @@ connect() { # [--off]: the cases that are open follow the choice
 }
 configured() { grep -qx 'scope: repositories' "$folder/.railguard/project.yaml" 2>/dev/null; }
 if [ "$choice" = yes ]; then
-  if ! configured && [ -t 0 ] && [ -t 1 ]; then railguard --cwd "$folder" || true; fi
+  if ! configured && [ -t 0 ] && [ -t 1 ]; then railguard --cwd "$folder" init --repositories || true; fi
   if configured; then connect; fi
 elif [ -n "$has" ]; then
   connect --off
@@ -127,6 +127,6 @@ if [ "$choice" = yes ] && configured; then
   say "Railguard checks the code of the cases once .railguard is committed here and, if this folder has a"
   say "remote, is in its main branch. Until then it blocks every commit there."
 elif [ "$choice" = yes ]; then
-  say "Railguard does not check anything yet. In that folder, run \`railguard\` and choose the repositories below,"
-  say "or without a terminal: railguard init --repositories go typescript --harness codex claude-code gemini --yes"
+  say "Railguard does not check anything yet. In that folder, run: railguard init --repositories"
+  say "Without a terminal, name everything: railguard init --repositories go typescript --harness codex claude-code gemini --yes"
 fi
