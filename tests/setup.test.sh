@@ -61,8 +61,10 @@ ok "leaves the place of the clones for later when nobody says it" 'grep -qx "Rep
 ok "separates the list of repositories from where each person has them" '[ -f "$d/REPOSITORIES.md" ] && ! git -C "$d" check-ignore -q REPOSITORIES.md && grep -q REPOSITORIES.md "$d/AGENTS.md"'
 mkdir -p "$box/my repos/one/.git" "$box/my repos/two/.git" "$box/my repos/group/three/.git"
 ok "refuses a place that does not exist and writes nothing" '! setup "$box/n" --clones "$box/nope" --no-railguard && [ ! -e "$box/n" ]'
+ok "asks for how the repositories connect" 'grep -q "publishes: .*consumes: .*stores: .*calls: .*seen: " "$d/REPOSITORIES.md"'
 ok "saves the place of the clones for this person only" 'setup "$box/n" --clones "$box/my repos" --no-railguard && grep -qx "Repositories cloned in: ~/my repos" "$box/n/AGENTS.personal.md" && grep -q "2 repositories there" "$box/out" && ! grep -rq "my repos" "$box/n/AGENTS.md" "$box/n/REPOSITORIES.md"'
-commit "$d"
+
+ok "says that without Railguard nothing stops a secret" 'grep -q "nothing stops a commit that adds a secret" "$box/out"'
 
 # Update
 { printf '# Pay\n\nOurs.\n\n'; sed 's/^Apply this to every.*/old text/; s/^# Domain.*/# Domain: mine/' "$d/AGENTS.md"; } >"$box/new"; cp "$box/new" "$d/AGENTS.md"
@@ -94,7 +96,13 @@ ok "opens a new branch in .work and connects it" 'open c "$clone" fix && [ "$(gi
 ok "protects the domain from a Git command between worktrees" '! git -C "$d/.work/c" status >/dev/null 2>&1'
 ok "refuses to open it twice" '! open c "$clone" other'
 git -C "$clone" worktree remove "$d/.work/c/clone"
-ok "continues a branch of the clone, and one of the remote" 'open c "$clone" fix && open e "$clone" theirs && [ "$(git -C "$d/.work/e/clone" rev-parse --abbrev-ref "theirs@{upstream}")" = origin/theirs ]'
+# What Git ignores in the clone does not come with a worktree
+printf '.env\n.env.*\nnode_modules/\n' >"$clone/.gitignore"; mkdir -p "$clone/api" "$clone/node_modules/x"; echo b >"$clone/api/b"; commit "$clone" ignore; git -C "$clone" push -q origin main
+echo K=hunter2 >"$clone/.env"; echo L=1 >"$clone/api/.env.local"; echo M=1 >"$clone/node_modules/x/.env"
+ok "links the clone's .env files, without showing them" 'open v "$clone" env && [ "$(readlink "$d/.work/v/clone/.env")" = "$clone/.env" ] && [ -L "$d/.work/v/clone/api/.env.local" ] && [ ! -e "$d/.work/v/clone/node_modules" ] && [ -z "$(git -C "$d/.work/v/clone" status --porcelain)" ] && ! grep -q hunter2 "$box/out"'
+ok "and closing the worktree leaves them in the clone" 'git -C "$clone" worktree remove "$d/.work/v/clone" && grep -q hunter2 "$clone/.env" && [ -f "$clone/api/.env.local" ]'
+ok "does not link one that the branch would commit" 'open w "$clone" theirs && [ ! -L "$d/.work/w/clone/.env" ]'
+ok "continues a branch of the clone, and one of the remote" 'git -C "$clone" worktree remove "$d/.work/w/clone" && open c "$clone" fix && open e "$clone" theirs && [ "$(git -C "$d/.work/e/clone" rev-parse --abbrev-ref "theirs@{upstream}")" = origin/theirs ]'
 ok "refuses a case outside its folder" '! open ../x "$clone" b && ! open a/b "$clone" b'
 ok "takes Railguard out" 'setup "$d" --no-railguard && [ "$(asked)" = "remove --all --yes" ] && [ ! -e "$d/.railguard" ]'
 

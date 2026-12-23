@@ -195,7 +195,7 @@ $(git -C "$folder" status --short --untracked-files=all -- "${common[@]}")"
   if [ -z "$choice" ]; then
     if [ -n "$interactive" ]; then
       if [ -n "$has" ]; then ask "Keep checking the code with Railguard?" yes
-      else ask "Check the code with Railguard?  ${d}A commit that fails its checks is stopped$x" no; fi
+      else ask "Check the code with Railguard?  ${d}It stops a commit that fails its checks or adds a secret$x" no; fi
       choice=$answer
     elif [ -n "$has" ]; then choice=yes
     elif [ -n "$update" ]; then choice=no
@@ -282,7 +282,7 @@ $(git -C "$folder" status --short --untracked-files=all -- "${common[@]}")"
       open_frame "knowledge-os"
     fi
     if configured; then
-      section "Railguard" "${d}checks every commit and push of the code in .work/$x"
+      section "Railguard" "${d}checks the commits of the code in .work/, and that none adds a secret, here included$x"
       while IFS= read -r name; do entry "·" "$name" ""; done < <(sed -n 's/^ *- ref: *//p' "$folder/.railguard/project.yaml")
       # Applying a configuration connects the open cases; one that was already there does it here.
       connections=$(railguard --cwd "$folder" connect 2>&1) || true
@@ -295,7 +295,9 @@ $(git -C "$folder" status --short --untracked-files=all -- "${common[@]}")"
     quietly railguard --cwd "$folder" remove --all --yes || fail "Railguard could not be removed. Git shows what changed"
     rm -rf "$folder/.railguard/repositories"
     rmdir "$folder/.railguard" 2>/dev/null || true
-    section "Railguard" "${d}removed$x"
+    section "Railguard" "${y}removed: nothing stops a commit that adds a secret$x"
+  else
+    section "Railguard" "${y}left out: nothing stops a commit that adds a secret$x"
   fi
 
   # --- What is left to the user
@@ -307,7 +309,7 @@ $(git -C "$folder" status --short --untracked-files=all -- "${common[@]}")"
     if [ -n "$update" ]; then line "1. Review the update with ${b}git diff$x, and commit it"
     else
       line "1. In ${b}AGENTS.md$x, fill in what is between < and >: the domain and its live sources"
-      line "2. In ${b}REPOSITORIES.md$x, list its repositories. Your agent can do it from your clones"
+      line "2. In ${b}REPOSITORIES.md$x, list its repositories. Ask your agent to do it from your clones"
       line "3. Commit"
       line "4. Open your agent in the folder and say, for example: ${b}investigate ABC-123$x"
     fi

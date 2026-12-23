@@ -23,14 +23,14 @@ Apply this to every answer, case and note.
 
 ## Where to look
 
-- **What the code or its configuration says** (how something works, who publishes, calls or consumes, what breaks if it changes): go straight to the repositories. `REPOSITORIES.md` lists them, and `AGENTS.personal.md` says in which folder this user has them cloned. Look only there, never in the rest of the disk: if it is not set, ask and save it; if a repository is missing, offer to clone it. Read each at its reference branch: `git -C <path> grep <pattern> origin/HEAD`, `git -C <path> show origin/HEAD:<file>`.
+- **What the code or its configuration says** (how something works, who publishes, calls or consumes, what breaks if it changes): go straight to the repositories. `REPOSITORIES.md` has one line for each, with what it does, publishes, consumes, stores and calls. Search it by name (`grep -i <topic, table, API or repository> REPOSITORIES.md`), never read it whole: both ends of a connection carry the same name. It says which repositories to open; confirm there what the answer depends on, and correct a line that the code contradicts. `AGENTS.personal.md` says in which folder this user has them cloned. Look only there, never in the rest of the disk: if it is not set, ask and save it; if a repository is missing, offer to clone it. Read each at its reference branch: `git -C <path> grep <pattern> origin/HEAD`, `git -C <path> show origin/HEAD:<file>`.
 - **What the code cannot say** (what production does, what was observed, decided, tried or agreed, incidents, procedures): search `notes/` and `cases/` for the words of the question (`grep -ril <word> notes cases`), and open what bears on it. A dated observation there is an answer: give it with its date and its file. Go back to the live source when two disagree, when it may have changed since, or when someone will act on it.
 
-When a survey splits into independent parts, such as several repositories or sources, give each to a subagent in parallel, with a bounded question and the model and effort its task needs. Reconcile what they return before you conclude.
+When a survey splits into independent parts, such as several repositories or sources, give each to a subagent in parallel, with a bounded question and the model and effort its task needs.
 
 ## Write a case
 
-Work that outlives the conversation gets a folder `cases/<yyyy-mm-dd>-<key-or-subject>/`, dated the day it opens, whose `README.md` starts as a copy of `cases/_template.md`. Search `notes/` and the other cases first. To resume a case, read its summary, then what it points to.
+Work that outlives the conversation gets a folder `cases/<yyyy-mm-dd>-<key-or-subject>/`, whose `README.md` starts as a copy of `cases/_template.md`. Search `notes/` and the other cases first. To resume a case, read its summary, then what it points to.
 
 - `E-001` **evidence**: what was seen, with its source and date. Copy the exact figures, names and identifiers; put long outputs in files next to it.
 - `F-001` **conclusion**: what follows from the evidence. Name its `E` and say `[demonstrated]` or `[inferred]`. When one is disproved, say so in it instead of deleting it.
@@ -44,12 +44,12 @@ To close: move what others will need to `notes/`, close its worktrees with `deve
 
 ## Write a note
 
-What others will need after the case goes to `notes/`, in the note that already owns the subject or a new one: the fact, its date and where it was seen, with a link to the case. Do not write what the code already says. Only a rule that every session must follow goes in the second part of this file.
+What others will need after the case goes to `notes/`, in the note that already owns the subject or a new one: the fact, its date and where it was seen, with a link to the case. Do not write what the code already says. When it is about one repository, such as its workflow or a specification, name the note in that repository's line of `REPOSITORIES.md`.
 
 ## Limits
 
 - Commit, push, open a pull request or change a live system only when the user asks for that.
-- Keep credentials and personal data out of notes, cases and answers.
+- Keep credentials and personal data out of notes, cases and answers. A note gives the command that reads a secret from where it is kept (keychain, password manager, the platform), never its value. Use it inside the command that needs it, without printing it. If it is missing, ask the user to store it there, not to paste it here.
 - To change code, use the `develop` skill: `.work/` holds other repositories.
 
 <!-- knowledge-os:end -->
@@ -60,7 +60,7 @@ What others will need after the case goes to `notes/`, in the note that already 
 
 ## Live sources
 
-What each is for, and the skill or note that says how to reach it:
+What each is for, and the skill or note that says how to reach it and where its credential is kept:
 
 - <logs, database, tracker>: <skill or note>
 

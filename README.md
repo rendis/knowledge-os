@@ -8,7 +8,7 @@ It is plain text and Git, with a script that creates and updates the folders.
 <domain>/
 ├── AGENTS.md              the framework's rules, then the ones of the domain
 ├── AGENTS.personal.md     how you like to work and where your clones are: only yours, ignored by Git
-├── REPOSITORIES.md        the repositories of the domain, the same for everyone
+├── REPOSITORIES.md        the repositories of the domain and how they connect, the same for everyone
 ├── notes/                 what is known: facts with their date and source
 ├── cases/                 one folder per investigation, from cases/_template.md
 ├── .agents/skills/        develop, inspect-database and the domain's own
@@ -29,7 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh |
 
 It asks in which folder you keep your clones and whether to check the code with [Railguard](#check-the-code-with-railguard), and says what it created and what is left:
 
-1. Fill in what is between `<` and `>`: the domain and its live sources in `AGENTS.md`, and its repositories in `REPOSITORIES.md`. Your agent can write that list from your clones.
+1. Fill in what is between `<` and `>`: the domain and its live sources in `AGENTS.md`, and its repositories in `REPOSITORIES.md`. Ask your agent to fill in that list from your clones: it reads them once, so that later it knows which ones to open.
 2. Commit, and open Claude Code, Codex or another agent that reads `AGENTS.md` there.
 
 **An update** replaces only the common files: the framework block of `AGENTS.md`, `cases/_template.md` and the skills `develop` and `inspect-database`. It stops if one of them has changes you have not committed, and commits nothing: review it with `git diff`.
@@ -49,12 +49,29 @@ Here `setup.sh` stands for a clone of this repository, or for `curl … | bash -
 |---|---|
 | The framework's rules | The marked block of `AGENTS.md`. Do not edit it: an update replaces it |
 | The live sources and rules that every session needs | The rest of `AGENTS.md` |
-| Which repositories the domain has, what each is for and its URL | `REPOSITORIES.md`: shared, and read only when it is needed |
+| Which repositories the domain has, and what each does, publishes, consumes, stores and calls | `REPOSITORIES.md`: shared, one line each, and searched instead of read whole. The code decides when they disagree |
 | In which folder you have them cloned | `AGENTS.personal.md`: each person has their own. The agent looks only there |
 | How you, and only you, like to work | `AGENTS.personal.md`. Tell the agent "from now on…" and it offers to save it |
+| A password, a token or a key | Nowhere here: see [Secrets](#secrets) |
 | A fact, such as the unit of an amount | `notes/` |
+| The team's rules for branches and pull requests | A note in `notes/`, named under the live sources of `AGENTS.md` so that every session knows it exists |
+| How the team works in one repository, or a specification its code does not make clear | A file in `notes/`, named in that repository's line of `REPOSITORIES.md` |
 
 Do not add a `CLAUDE.md`: Claude Code reads `AGENTS.md` by itself (2.1.277 or later), but not when there is a `CLAUDE.md`.
+
+## Secrets
+
+**Their values never go in this folder.** Keep them in the macOS keychain, a password manager, `~/.pgpass` or the platform's own secret manager, and write in a note only the command that reads them:
+
+```bash
+security add-generic-password -a "$USER" -s payments/API_KEY -w   # you store it: it asks for the value
+security find-generic-password -s payments/API_KEY -w | sed 's/^/ApiKey: /' | curl -H @- <url>   # the agent uses it unseen
+```
+
+- **The variables of a repository** stay in the `.env` of your clone. `develop` links it in each worktree instead of copying it, so closing a case neither loses nor duplicates it.
+- **A commit that adds a secret is stopped** when you integrate [Railguard](#check-the-code-with-railguard), in this folder and in `.work/`. It brings its own scanner, which reads the change on your machine and sends nothing. Without Railguard there is only the rule.
+- **A false alarm** is accepted with the fingerprint that the report gives, on a line of `.betterleaksignore`, committed first.
+- **It is a net, not a proof.** It recognizes the shape of a secret, so a password written in a sentence can pass. If one was committed, change it: deleting the line leaves it in the history.
 
 ## Check the code with Railguard
 
@@ -62,7 +79,7 @@ Instructions guide the agent; they do not guarantee anything. With [Railguard](h
 
 1. Say yes to the question of `setup.sh`, or use `--railguard`. If Railguard is missing, it offers to install it.
 2. Choose the languages of your repositories, and then the checks, skills and agents. Where they go is already decided.
-3. Commit `.railguard` with the rest of the domain.
+3. Commit `.railguard` with the rest of the domain. Whoever clones it runs `setup.sh` there once, because Git does not share hooks.
 
 You connect nothing by hand: the cases already open are connected then, and the `develop` skill connects each worktree it opens. To change what is checked, run `railguard` in the domain. `--no-railguard` takes it out.
 
@@ -77,6 +94,7 @@ You connect nothing by hand: the cases already open are connected then, and the 
 | Say | What happens |
 |---|---|
 | "Why did yesterday's load fail?" | It answers from the notes, the cases, the code and the live sources, and says what is demonstrated and what is inferred |
+| "Who consumes this topic?" | It searches `REPOSITORIES.md`, opens only the repositories it names and confirms in their code |
 | "Investigate ABC-123" | It opens a case, looks for similar ones and records each finding with its evidence |
 | "Resume ABC-123" | It continues from the case's summary, also in another session or with another agent |
 | "Fix it" | It opens the repository's worktree in `.work/`, under that repository's own rules |
@@ -88,7 +106,7 @@ You connect nothing by hand: the cases already open are connected then, and the 
 - **An MCP server:** configure it in your agent and name it under the live sources of `AGENTS.md`.
 - **A rule:** `AGENTS.md` is read in every session, so keep your part short. What is needed only sometimes belongs in a skill or a note.
 
-Before sharing a domain, scan it for credentials with a tool such as [gitleaks](https://github.com/gitleaks/gitleaks).
+Before you share a domain that existed before that check, scan its whole history: `betterleaks git . --redact`.
 
 ## The `kos` command
 

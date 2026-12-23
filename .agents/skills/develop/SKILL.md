@@ -15,7 +15,9 @@ A work item without a case gets one first. Then, for each repository it changes:
 .agents/skills/develop/scripts/open.sh <case> <clone> <branch>
 ```
 
-It creates the worktree on that branch, continuing it if it exists, and connects the checks of [Railguard](https://github.com/rendis/agent-railguard) when this folder uses it. If it says that nothing checks the commits, or that a language has no checks, tell the user. For a worktree opened another way, run `.railguard/bin/railguard connect`: it connects every one in `.work/`.
+It creates the worktree on that branch, continuing it if it exists, links the clone's `.env` files that Git ignores, and connects the checks of [Railguard](https://github.com/rendis/agent-railguard) when this folder uses it. If it says that nothing checks the commits, or that a language has no checks, tell the user. For a worktree opened another way, run `.railguard/bin/railguard connect`: it connects every one in `.work/`.
+
+The linked `.env` files are the user's: do not print or edit them. If the case needs another value, replace the link with a file of its own.
 
 ## Work
 
@@ -23,6 +25,7 @@ It creates the worktree on that branch, continuing it if it exists, and connects
 2. Name the target in every Git command: `git -C .work/<case>/<repo> …`. Code is committed there, notes and cases here.
 3. For a change in behavior, write the test first and see it fail. Run the repository's own checks from its worktree, fix what they report, and never skip or loosen a hook.
 4. Record in the case what the work teaches: a requirement that was wrong, a decision, a fact about the system, how each requirement was verified. Progress stays in the commits.
+5. Before you name a branch or open a pull request, read the team's rules for it: the note that `AGENTS.md` points to, and the one that the repository's line of `REPOSITORIES.md` names. If there are none, follow the repository's recent history.
 
 In this folder, never run `git clean` with a double `-f`: it deletes `.work/` with its uncommitted code.
 
@@ -38,7 +41,7 @@ git -C $W ls-files -v | grep '^[a-zS]'         # files whose changes Git hides
 git -C $W log --oneline HEAD --not --remotes   # commits that no remote has
 ```
 
-Resolve with the user what these show and their request did not already settle; what you created only to run the checks is yours to delete. Removing the worktree deletes ignored and hidden files without a warning: a build folder can be rebuilt, a `.env` cannot. It keeps the branch and its commits in the clone. Then:
+Resolve with the user what these show and their request did not already settle; what you created only to run the checks is yours to delete. Removing the worktree deletes ignored and hidden files without a warning: a build folder can be rebuilt, a `.env` that is not a link cannot. It keeps the branch and its commits in the clone. Then:
 
 ```bash
 [ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect --off $W

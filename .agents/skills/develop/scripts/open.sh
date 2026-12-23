@@ -25,5 +25,13 @@ else
   git -C "$clone" worktree add -q --no-track -b "$branch" "$target" origin/HEAD
 fi
 echo "opened ${target#"$domain"/} on $branch"
+# What Git ignores does not come along. The clone's .env files are linked, so that no secret is copied.
+while IFS= read -r -d '' file; do
+  case "${file##*/}" in .env | .env.*) ;; *) continue ;; esac
+  [ ! -e "$target/$file" ] && git -C "$target" check-ignore -q "$file" || continue
+  mkdir -p "$(dirname "$target/$file")"
+  ln -s "$clone/$file" "$target/$file"
+  echo "linked $file from your clone"
+done < <(git -C "$clone" ls-files -z --others --ignored --exclude-standard --directory)
 [ ! -f "$domain/.railguard/project.yaml" ] || "$domain/.railguard/bin/railguard" connect "$target" || {
   echo "open: the worktree is open, but Railguard does not check its commits" >&2; exit 4; }
