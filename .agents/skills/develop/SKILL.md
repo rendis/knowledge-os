@@ -1,0 +1,50 @@
+---
+name: develop
+description: Change code in one of the domain's repositories without leaving this folder. Use to implement, fix or continue code, to open its worktree and pull request, and to close the worktree without losing work.
+---
+
+# Develop
+
+Each repository a case changes gets a Git worktree in `.work/<case>/<repo>/`, on its own branch. The clones listed in `AGENTS.md` are for reading: do not edit them.
+
+## Open
+
+A work item without a case gets one first. Then, from this folder:
+
+```bash
+[ -e .work/.git ] || git init -q --bare .work/.git
+git -C <clone> fetch origin
+git -C <clone> worktree add --no-track -b <branch> "$PWD/.work/<case>/<repo>" origin/HEAD
+```
+
+The first line is a guard: a Git command run by mistake between worktrees fails there instead of acting on this folder's repository. To continue a branch that exists, replace `--no-track -b <branch>` and `origin/HEAD` with its name.
+
+## Work
+
+1. Read the repository's own `AGENTS.md` or equivalent, and those closer to the files you will change: this session did not load them. They govern its code.
+2. Name the target in every Git command: `git -C .work/<case>/<repo> …`. Code is committed there, notes and cases here.
+3. For a change in behavior, write the test first and see it fail. Run the repository's own checks from its worktree, fix what they report, and never skip or loosen a hook.
+4. Record in the case what the work teaches: a requirement that was wrong, a decision, a fact about the system, how each requirement was verified. Progress stays in the commits.
+
+In this folder, never run `git clean` with a double `-f`: it deletes `.work/` with its uncommitted code.
+
+## Close
+
+Look first, for every repository of the case:
+
+```bash
+W=.work/<case>/<repo>
+git -C $W branch --show-current                # empty: the commits are on no branch
+git -C $W status --short --ignored             # uncommitted work; "!!" is ignored by Git
+git -C $W ls-files -v | grep '^[a-zS]'         # files whose changes Git hides
+git -C $W log --oneline HEAD --not --remotes   # commits that no remote has
+```
+
+Resolve with the user what these show and their request did not already settle; what you created only to run the checks is yours to delete. Removing the worktree deletes ignored and hidden files without a warning: a build folder can be rebuilt, a `.env` cannot. It keeps the branch and its commits in the clone. Then:
+
+```bash
+git -C <clone> worktree remove "$PWD/$W"
+rmdir .work/<case>                             # only when no worktree is left in it
+```
+
+If it refuses, something is unsaved: never add `--force`. Leave the branch unless the user asks to delete it.
