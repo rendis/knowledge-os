@@ -2,7 +2,7 @@
 
 A template for a folder where AI agents work with what a team knows about its systems and the code does not say: what production does, what was decided and why, the traps, the procedures and the flows between systems.
 
-It is plain text and Git. There is nothing to install.
+It is plain text and Git, with a script that creates and updates the folders.
 
 ```text
 <domain>/
@@ -11,6 +11,7 @@ It is plain text and Git. There is nothing to install.
 ├── cases/                 one folder per investigation, from cases/_template.md
 ├── .agents/skills/        develop, inspect-database and the domain's own
 ├── .claude/skills/        links to those skills, for Claude Code
+├── .railguard/            the rules for the code, if you integrate Railguard
 └── .work/                 code of open cases, ignored by this repository
 ```
 
@@ -18,17 +19,42 @@ Keep one folder per domain. Domains that do not share systems should not share a
 
 ## Create a domain
 
-1. Copy the template without its history. On GitHub, **Use this template** or:
+```bash
+git clone https://github.com/rendis/knowledge-os
+./knowledge-os/setup.sh ~/domains/payments
+```
 
-   ```bash
-   git clone --depth 1 https://github.com/rendis/knowledge-os <domain>
-   cd <domain> && rm -rf .git README.md LICENSE && git init -b main
-   ```
+It asks whether to integrate [Railguard](#check-the-code-with-railguard). Then, in the new folder:
 
-2. In `AGENTS.md`, replace what is between `<` and `>`: the domain, its repositories and where they are cloned, and its live sources.
-3. Open Claude Code, Codex or another agent that reads `AGENTS.md` in that folder.
+1. In `AGENTS.md`, replace what is between `<` and `>`: the domain, its repositories and where they are cloned, and its live sources.
+2. Commit, and open Claude Code, Codex or another agent that reads `AGENTS.md` there.
 
 Do not add a `CLAUDE.md`: Claude Code reads `AGENTS.md` by itself (2.1.277 or later), but not when there is a `CLAUDE.md`.
+
+## Update a domain
+
+```bash
+git -C knowledge-os pull
+./knowledge-os/setup.sh ~/domains/payments
+```
+
+It replaces only the common files: the marked block of `AGENTS.md`, `cases/_template.md` and the skills `develop` and `inspect-database`. Write what is yours outside them, for example below the block or in a skill of the domain. It stops if a common file has changes you have not committed, and commits nothing: review the update with `git diff`.
+
+## Check the code with Railguard
+
+Instructions guide the agent; they do not guarantee anything. With [Railguard](https://github.com/rendis/agent-railguard) integrated, each commit and push from `.work/` runs deterministic checks, and one that fails stops it.
+
+1. Say yes to the question of `setup.sh`, or use `--railguard`. It opens Railguard's wizard.
+2. Choose **Configure the repositories below this folder**, the languages they use, and then the checks, skills and agents.
+3. Commit `.railguard` with the rest of the domain.
+
+From then on the agent connects each worktree it opens. To change what is checked, run `railguard` in the domain. `--no-railguard` takes it out. Open cases follow both.
+
+- **What it checks:** only the repository of the commit, only its change, and only the languages it has. Older failures elsewhere in the repository do not block.
+- **Where the rules are:** in `.railguard/project.yaml` of the domain. `.railguard/repositories/<repository folder>.yaml` replaces them for one repository. Nothing is written to the repositories or to your clones' hooks.
+- **A repository with its own Railguard** uses its own rules.
+- **It blocks every commit in `.work/`** while those rules have changes that are not committed or, when the domain has a remote, are not in its main branch.
+- **It needs** Railguard 0.4.0 and Git 2.54, or later. `railguard update` in the domain updates it.
 
 ## Use it
 
@@ -46,7 +72,7 @@ Do not add a `CLAUDE.md`: Claude Code reads `AGENTS.md` by itself (2.1.277 or la
 - **An MCP server:** configure it in your agent and name it under the live sources of `AGENTS.md`.
 - **A rule:** `AGENTS.md` is read in every session, so keep it under 800 words. What is needed only sometimes belongs in a skill or a note.
 
-Instructions guide the agent; they do not guarantee anything. For deterministic checks on the code, use [Railguard](https://github.com/rendis/agent-railguard) in each repository. Before sharing a domain, scan it for credentials with a tool such as [gitleaks](https://github.com/gitleaks/gitleaks).
+Before sharing a domain, scan it for credentials with a tool such as [gitleaks](https://github.com/gitleaks/gitleaks).
 
 ## The `kos` command
 

@@ -2,6 +2,8 @@
 
 This folder holds what the team knows about **<domain>** that its code does not say. The code is in the repositories listed at the end.
 
+<!-- knowledge-os:start - an update replaces this block. Write what is particular to the domain outside it. -->
+
 ## Evidence
 
 Apply this to every answer, case and note.
@@ -43,6 +45,8 @@ What others will need after the case goes to `notes/`, in the note that already 
 - Commit, push, open a pull request or change a live system only when the user asks for that.
 - Keep credentials and personal data out of notes, cases and answers.
 - To change code, use the `develop` skill: `.work/` holds other repositories.
+
+<!-- knowledge-os:end -->
 
 ## Sources
 

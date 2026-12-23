@@ -15,7 +15,10 @@ A work item without a case gets one first. Then, from this folder:
 [ -e .work/.git ] || git init -q --bare .work/.git
 git -C <clone> fetch origin
 git -C <clone> worktree add --no-track -b <branch> "$PWD/.work/<case>/<repo>" origin/HEAD
+[ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect .work/<case>/<repo>
 ```
+
+The last line connects the checks of [Railguard](https://github.com/rendis/agent-railguard), when this folder uses it, to that worktree alone, and says what will check a commit. If it says that nothing will, tell the user.
 
 The first line is a guard: a Git command run by mistake between worktrees fails there instead of acting on this folder's repository. To continue a branch that exists, replace `--no-track -b <branch>` and `origin/HEAD` with its name.
 
@@ -43,6 +46,7 @@ git -C $W log --oneline HEAD --not --remotes   # commits that no remote has
 Resolve with the user what these show and their request did not already settle; what you created only to run the checks is yours to delete. Removing the worktree deletes ignored and hidden files without a warning: a build folder can be rebuilt, a `.env` cannot. It keeps the branch and its commits in the clone. Then:
 
 ```bash
+[ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect --off $W
 git -C <clone> worktree remove "$PWD/$W"
 rmdir .work/<case>                             # only when no worktree is left in it
 ```
