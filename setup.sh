@@ -74,7 +74,6 @@ ask() {
 
 expanded() { case "$1" in "~") printf '%s' "$HOME" ;; "~/"*) printf '%s' "$HOME/${1#\~/}" ;; *) printf '%s' "$1" ;; esac; }
 known_clones() { sed -n 's/^Repositories cloned in: *//p' "$folder/AGENTS.personal.md" 2>/dev/null | grep -vx 'not set'; }
-count_clones() { find -H "$1" -mindepth 2 -maxdepth 2 -name .git 2>/dev/null | wc -l | tr -d ' '; }
 ask_clones() {
   local reply
   while :; do
@@ -101,6 +100,14 @@ railguard_minimum=0.4.0
 railguard_install="curl -fsSL https://raw.githubusercontent.com/rendis/agent-railguard/main/install.sh | bash"
 older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$1" ]; }
 configured() { grep -qx 'scope: repositories' "$folder/.railguard/project.yaml" 2>/dev/null; }
+# Railguard checks every repository below the domain. The ones outside .work/ are somebody's own clones.
+clones_inside() {
+  local found
+  find "$folder" \( -path "$folder/.git" -o -path "$folder/.work" -o -name node_modules \) -prune -o -name .git -print -prune 2>/dev/null | while IFS= read -r found; do
+    found=${found%/.git}
+    [ -n "$(git -C "$found" rev-parse --show-superproject-working-tree 2>/dev/null)" ] || printf '%s\n' "${found#"$folder"/}"
+  done
+}
 # Railguard reports every step: that only matters when one fails.
 quietly() { local log; log=$(mktemp); "$@" >"$log" 2>&1 || { grep -v "^[›✓]" "$log" >&2; rm -f "$log"; return 1; }; rm -f "$log"; }
 
@@ -126,7 +133,7 @@ need_railguard() {
 # --- The whole run is a function, so that a download cut short runs nothing.
 
 main() {
-  local arg skill question start end skills template update has new given name hidden shared unchecked=""
+  local arg skill question start end skills template update has new given name hidden shared inside record unchecked=""
   style
   folder="" clones="" choice="" given="" options=()
   while [ $# -gt 0 ]; do
@@ -201,11 +208,11 @@ $shared"
   if [ -z "$clones" ] && [ -n "$interactive" ] && [ -z "$(known_clones)" ]; then ask_clones; fi
   [ -z "$clones" ] || clones=$(cd "$clones" && pwd -P)
 
-  has=""; [ ! -d "$folder/.railguard" ] || has=1
+  has=""; [ ! -f "$folder/.railguard/project.yaml" ] || has=1
   if [ -z "$choice" ]; then
     if [ -n "$interactive" ]; then
       if [ -n "$has" ]; then ask "Keep checking the code with Railguard?" yes
-      else ask "Check the code with Railguard?  ${d}It stops a commit that fails its checks or adds a secret$x" no; fi
+      else ask "Check the code with Railguard?  ${d}It stops a commit that fails them$x" no; fi
       choice=$answer
     elif [ -n "$has" ]; then choice=yes
     elif [ -n "$update" ]; then choice=no
@@ -213,6 +220,9 @@ $shared"
   fi
   if [ "$choice" = yes ]; then
     need_railguard
+    inside=$([ ! -d "$folder" ] || clones_inside)
+    [ -z "$inside" ] || fail "Railguard would also check the commits of these clones, because they are inside the domain. Move them out of it, or use --no-railguard:
+$inside"
     if [ -n "$given" ]; then
       # A wrong option must not leave a domain halfway.
       trial=$(mktemp -d); git init -q "$trial"
@@ -261,31 +271,34 @@ $(cd "$folder" && grep -Hn '^!' .gitignore cases/.gitignore 2>/dev/null)"
   personal=""
   if [ ! -e "$folder/AGENTS.personal.md" ]; then personal=1; cp "$template/.agents/personal.md" "$folder/AGENTS.personal.md"; fi
   [ -z "$clones" ] || save_clones
-  list=""
+  list="" record=""
   if [ ! -e "$folder/REPOSITORIES.md" ]; then list=1; cp "$template/.agents/repositories.md" "$folder/REPOSITORIES.md"; fi
+  if [ ! -e "$folder/repositories.conf" ]; then record=1; cp "$template/.agents/repositories.conf" "$folder/repositories.conf"; fi
 
   if [ -z "$update" ]; then
     section "Created"
     entry + AGENTS.md "the framework's rules, then the ones of your domain"
     entry + AGENTS.personal.md "how you like to work; Git ignores it"
     entry + REPOSITORIES.md "the repositories of the domain, for everyone"
+    entry + repositories.conf "which commit of each one was read; your agent keeps it"
     entry + notes/ "what is known and the code does not say"
     entry + cases/ "one folder per investigation"
     entry + .agents/skills/ "$(printf '%s' "$skills" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
   else
     section "Common files"
     changes=$(git -C "$folder" status --porcelain --untracked-files=all -- "${common[@]}")
-    [ -n "$changes$personal$list" ] || line "${d}already up to date$x"
+    [ -n "$changes$personal$list$record" ] || line "${d}already up to date$x"
     [ -z "$changes" ] || while IFS= read -r name; do
       case "$name" in '??'*) entry + "${name#???}" "" ;; ' D'*) entry - "${name#???}" "" ;; *) entry '~' "${name#???}" "" ;; esac
     done <<<"$changes"
     [ -z "$personal" ] || entry + AGENTS.personal.md "how you like to work; Git ignores it"
     [ -z "$list" ] || entry + REPOSITORIES.md "the repositories of the domain, for everyone"
+    [ -z "$record" ] || entry + repositories.conf "which commit of each one was read; your agent keeps it"
     line "${d}Your notes, cases, skills and rules were not touched$x"
   fi
 
   section "Your clones" "$d$(known_clones || echo "not set: the agent will ask you")$x"
-  if [ -n "$clones" ]; then line "$(count_clones "$clones") repositories there, saved in AGENTS.personal.md"; fi
+  if [ -n "$clones" ]; then line "saved in AGENTS.personal.md"; fi
 
   # --- Railguard: it asks what to check; this script only says that the code is in the repositories below.
 
@@ -298,7 +311,7 @@ $(cd "$folder" && grep -Hn '^!' .gitignore cases/.gitignore 2>/dev/null)"
       open_frame "knowledge-os"
     fi
     if configured; then
-      section "Railguard" "${d}checks the commits of the code in .work/, and that none adds a secret, here included$x"
+      section "Railguard" "${d}checks the commits here and in .work/ with what .railguard/project.yaml names$x"
       while IFS= read -r name; do entry "·" "$name" ""; done < <(sed -n 's/^ *- ref: *//p' "$folder/.railguard/project.yaml")
       # Applying a configuration connects the open cases; one that was already there does it here.
       connections=$(railguard --cwd "$folder" connect 2>&1) || unchecked=1
@@ -309,17 +322,19 @@ $(cd "$folder" && grep -Hn '^!' .gitignore cases/.gitignore 2>/dev/null)"
     fi
   elif [ -n "$has" ]; then
     quietly railguard --cwd "$folder" remove --all --yes || fail "Railguard could not be removed. Git shows what changed"
-    rm -rf "$folder/.railguard/repositories"
-    rmdir "$folder/.railguard" 2>/dev/null || true
-    section "Railguard" "${y}removed: nothing stops a commit that adds a secret$x"
+    # Only what Git can give back.
+    git -C "$folder" ls-files -z -- .railguard/repositories | (cd "$folder" && xargs -0 rm -f --)
+    find "$folder/.railguard" -depth -type d -empty -delete 2>/dev/null || true
+    section "Railguard" "${y}removed: no commit is checked$x"
+    [ ! -d "$folder/.railguard" ] || line "left there, because Git ignores it: $(cd "$folder" && find .railguard -type f | tr '\n' ' ')"
   else
-    section "Railguard" "${y}left out: nothing stops a commit that adds a secret$x"
+    section "Railguard" "${y}left out: no commit is checked$x"
   fi
 
   # --- What is left to the user
 
   pending=1
-  [ -z "$update$list" ] || [ -n "$list" ] || [ -n "$(git -C "$folder" status --porcelain --untracked-files=all -- "${common[@]}")" ] || pending=""
+  [ -z "$update$list$record" ] || [ -n "$list$record" ] || [ -n "$(git -C "$folder" status --porcelain --untracked-files=all -- "${common[@]}")" ] || pending=""
   if [ -n "$pending" ]; then
     section "Next steps"
     if [ -n "$update" ]; then line "1. Review the update with ${b}git diff$x, and commit it"

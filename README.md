@@ -9,6 +9,7 @@ It is plain text and Git, with a script that creates and updates the folders.
 ├── AGENTS.md              the framework's rules, then the ones of the domain
 ├── AGENTS.personal.md     how you like to work and where your clones are: only yours, ignored by Git
 ├── REPOSITORIES.md        the repositories of the domain and how they connect, the same for everyone
+├── repositories.conf      which commit of each one was read: the agent keeps it
 ├── notes/                 what is known: facts with their date and source
 ├── cases/                 one folder per investigation, from cases/_template.md; Git ignores cases/private/
 ├── .agents/skills/        develop, inspect-database, map-repositories and the domain's own
@@ -50,6 +51,7 @@ Here `setup.sh` stands for a clone of this repository, or for `curl … | bash -
 | The framework's rules | The marked block of `AGENTS.md`. Do not edit it: an update replaces it |
 | The live sources and rules that every session needs | The rest of `AGENTS.md` |
 | Which repositories the domain has, and what each does, publishes, consumes, stores and calls | `REPOSITORIES.md`: shared, one line each, and searched instead of read whole. The code decides when they disagree |
+| Which commit of each repository was read, and its branch when it is not the default one | `repositories.conf`: shared, in the format of Git's configuration, and written with `git config` |
 | In which folder you have them cloned | `AGENTS.personal.md`: each person has their own. The agent looks only there |
 | How you, and only you, like to work | `AGENTS.personal.md`. Tell the agent "from now on…" and it offers to save it |
 | A password, a token or a key | Nowhere here: see [Secrets](#secrets) |
@@ -69,7 +71,7 @@ security find-generic-password -s payments/API_KEY -w | sed 's/^/ApiKey: /' | cu
 ```
 
 - **The variables of a repository** stay in the `.env` of your clone. `develop` links it in each worktree instead of copying it, so closing a case neither loses nor duplicates it.
-- **A commit that adds a secret is stopped** when you integrate [Railguard](#check-the-code-with-railguard), in this folder and in `.work/`. It brings its own scanner, which reads the change on your machine and sends nothing. Without Railguard there is only the rule.
+- **A commit that adds a secret is stopped** when you integrate [Railguard](#check-the-code-with-railguard) and keep its `secret-guard`, in this folder and in `.work/`. It brings its own scanner, which reads the change on your machine and sends nothing. Without Railguard there is only the rule.
 - **A false alarm** is accepted with the fingerprint that the report gives, on a line of `.betterleaksignore`, committed first.
 - **It is a net, not a proof.** It recognizes the shape of a secret, so a password written in a sentence can pass. If one was committed, change it: deleting the line leaves it in the history.
 
@@ -84,7 +86,8 @@ Instructions guide the agent; they do not guarantee anything. With [Railguard](h
 You connect nothing by hand: the cases already open are connected then, and the `develop` skill connects each worktree it opens. To change what is checked, run `railguard` in the domain. `--no-railguard` takes it out.
 
 - **What it checks:** only the repository of the commit, only its change, and only the languages it has. A push also runs the slower checks you selected, such as coverage. Older failures elsewhere in the repository do not block.
-- **Where the rules are:** in `.railguard/project.yaml` of the domain. `.railguard/repositories/<repository folder>.yaml` changes for one repository only what it names, such as its coverage, and inherits the rest. Nothing is written to the repositories or to your clones' hooks.
+- **Where the rules are:** in `.railguard/project.yaml` of the domain. `.railguard/repositories/<repository folder>.yaml` changes for one repository only what it names, such as its coverage, and inherits the rest. Nothing is written to the files of the repositories.
+- **Keep your clones outside the domain.** Railguard checks every repository below it, so `setup.sh` stops and names a clone that is there and not in `.work/`.
 - **A repository with its own Railguard** uses its own rules, coverage included. Nothing has to be repeated here.
 - **It blocks every commit in `.work/`** while those rules have changes that are not committed or, when the domain has a remote, are not in its main branch.
 - **It needs** Railguard 0.4.0 and Git 2.54, or later. `railguard update` in the domain updates it.
@@ -94,8 +97,8 @@ You connect nothing by hand: the cases already open are connected then, and the 
 | Say | What happens |
 |---|---|
 | "Why did yesterday's load fail?" | It answers from the notes, the cases, the code and the live sources, and says what is demonstrated and what is inferred |
-| "Who consumes this topic?" | It searches `REPOSITORIES.md` and confirms in the code. To name them all, it first checks which lines are missing or old, searches every clone too, and says what it could not look at |
-| "Refresh the list of repositories" | It reads again only the ones whose code changed after their line |
+| "Who consumes this topic?" | It searches `REPOSITORIES.md` and confirms in the code. To name them all, it first checks which repositories nobody read or changed since, searches every clone too, and says what it could not look at |
+| "Refresh the list of repositories" | It reads again only the ones whose code changed after they were read |
 | "Where is this service deployed?" | It answers from its line in `REPOSITORIES.md`, with the date, and asks the platform when the line is old or you want the current version |
 | "Investigate ABC-123" | It opens a case, looks for similar ones and records each finding with its evidence |
 | "Resume ABC-123" | It continues from the case's summary, also in another session or with another agent |

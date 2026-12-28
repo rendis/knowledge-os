@@ -15,7 +15,15 @@ A work item without a case gets one first. Then, for each repository it changes:
 .agents/skills/develop/scripts/open.sh <case> <clone> <branch>
 ```
 
-It creates the worktree on that branch, continuing it if it exists, links the clone's `.env` files that Git ignores, and connects the checks of [Railguard](https://github.com/rendis/agent-railguard) when this folder uses it. If it says that nothing checks the commits, or that a language has no checks, tell the user. If it says that the remote has commits that this copy lacks, bring them in before you change anything: `git -C .work/<case>/<repo> merge --ff-only origin/<branch>`. When this copy also has its own, settle with the user how to join them. For a worktree opened another way, run `.railguard/bin/railguard connect`: it connects every one in `.work/`.
+It creates the worktree on that branch, continuing it if it exists or is already open, links the clone's `.env` files that Git ignores, and connects the checks of [Railguard](https://github.com/rendis/agent-railguard) when this folder uses it. If it says that nothing checks the commits, or that a language has no checks, tell the user. Run it again to continue a case that was left open.
+
+It also compares the branch with the remote. Before you change anything:
+
+- **The remote has commits that this copy lacks:** bring them in with `git -C .work/<case>/<repo> merge --ff-only origin/<branch>`. When this copy also has its own, settle with the user how to join them.
+- **Someone took commits out of the remote, or it no longer has the branch:** a push would publish them again. Ask the user which ones to keep.
+- **Commits of this copy are in no branch of the remote:** they were left without a push, or taken out there. Name them to the user, unless you know that they are pending.
+
+For a worktree opened another way, run `.railguard/bin/railguard connect`: it connects every one in `.work/`.
 
 The linked `.env` files are the user's: do not print or edit them. If the case needs another value, replace the link with a file of its own.
 
@@ -38,10 +46,10 @@ W='.work/<case>/<repo>'
 git -C "$W" branch --show-current                # empty: the commits are on no branch
 git -C "$W" status --short --ignored             # uncommitted work; "!!" is ignored by Git
 git -C "$W" ls-files -v | grep '^[a-zS]'         # files whose changes Git hides
-git -C "$W" log --oneline HEAD --not --remotes   # commits that no remote has
+.agents/skills/develop/scripts/compare.sh "$W"   # commits that no branch of the remote has now
 ```
 
-Resolve with the user what these show and their request did not already settle; what you created only to run the checks is yours to delete. Removing the worktree deletes ignored and hidden files without a warning: a build folder can be rebuilt, a `.env` that is not a link cannot. It keeps the branch and its commits in the clone. A clone that fetches only some branches does not know what you pushed to another: compare with `git -C "$W" ls-remote origin <branch>`. Then:
+Resolve with the user what these show and their request did not already settle; what you created only to run the checks is yours to delete. Removing the worktree deletes ignored and hidden files without a warning: a build folder can be rebuilt, a `.env` that is not a link cannot. It keeps the branch and its commits in the clone. If the remote could not be asked, or lacks commits, say so: they are only in this clone. After a merge that joins them into one, it lacks them although their change is there. Then:
 
 ```bash
 [ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect --off "$W"

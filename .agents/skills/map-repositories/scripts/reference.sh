@@ -1,26 +1,31 @@
 #!/usr/bin/env bash
 # Asks the remote of a clone for the branch to read, and prints its commit.
 #
-#   reference.sh <clone>
+#   reference.sh <clone>     without one, only checks repositories.conf
 #
-# The branch is the default one of the remote, or the one that `ref:` names in the repository's line of
-# REPOSITORIES.md. What the clone remembers of the remote is never used: it may be old, or gone there.
-# No file or branch of the clone changes. Exits 3 when the list does not say one thing.
+# The branch is the default one of the remote, or the `ref` of the repository in repositories.conf. What the
+# clone remembers of the remote is never used: it may be old, or gone there. No file or branch of the clone
+# changes. Exits 3 when repositories.conf does not say one thing.
 set -euo pipefail
-[ $# = 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# -le 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 domain=$(git -C "$(cd -P "$(dirname "$0")" && pwd)" rev-parse --show-toplevel)
-clone=$(cd "$1" && pwd)
-ref=""
-name=$(basename "$clone")
-fail() { echo "reference: $name: $2" >&2; exit "$1"; }
-[ -e "$clone/.git" ] || fail 2 "$clone is not the root of a clone"
+conf="$domain/repositories.conf"
+name=""
+fail() { echo "reference: ${name:+$name: }$2" >&2; exit "$1"; }
+# Git reads the file: whatever it does not understand, or this does not know, stops here.
+keys=$(git config --file "$conf" --name-only --list 2>&1) || fail 3 "${keys##*$'\n'}"
+unknown=$(grep -vE '^(repository\..+\.(ref|seen))?$' <<<"$keys") && fail 3 "repositories.conf has a name that means nothing: ${unknown%%$'\n'*}"
+[ $# = 1 ] || exit 0
 
-. "$(dirname "$0")/list.sh"
-line=$(entry "$name") || fail 3 "$line"
-branch=HEAD
-if grep -qiE '\|[[:space:]]*ref[[:space:]]*:' <<<"$line"; then
-  ref=$(field ref "$line") || fail 3 "its line needs one branch in ref:"
+clone=$(cd "$1" && pwd)
+name=$(basename "$clone")
+[ -e "$clone/.git" ] || fail 2 "$clone is not the root of a clone"
+branch=HEAD note=""
+if ref=$(git config --file "$conf" --get-all "repository.$name.ref"); then
+  [ -n "$ref" ] && [ "${ref/$'\n'/}" = "$ref" ] || fail 3 "repositories.conf needs one branch in its ref"
   branch="refs/heads/$ref"
+elif ! grep -qxF "repository.$name.seen" <<<"$keys"; then
+  note="reference: $name is not in repositories.conf: this is the default branch of its remote"
 fi
 
 # Nothing here goes through FETCH_HEAD, which whoever uses the clone at the same time overwrites.
@@ -35,4 +40,5 @@ if ! ask; then
   disk=$(git -C "$clone" log -1 --format=%cs "refs/remotes/origin/${ref:-HEAD}" 2>/dev/null) || disk="an unknown date"
   fail 1 "could not fetch ${ref:-its default branch}: ${answer%%$'\n'*}. What is on disk is from $disk"
 fi
+[ -z "$note" ] || echo "$note" >&2
 git -C "$clone" rev-parse --verify -q "$commit^{commit}" || fail 1 "$commit is not in the clone"

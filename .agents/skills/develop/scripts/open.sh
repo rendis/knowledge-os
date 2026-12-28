@@ -4,42 +4,42 @@
 #   open.sh <case> <clone> <branch>
 #
 # A branch that exists, here or in the remote, is continued. A new one starts at the remote's default branch, or
-# at the one that `ref:` names in the repository's line of REPOSITORIES.md.
+# at the `ref` of the repository in repositories.conf. One that is already open stays as it is. Then it says how
+# the branch compares with the remote.
 set -euo pipefail
-[ $# = 3 ] && [ -n "$1" ] && [ -n "$3" ] || { sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# = 3 ] && [ -n "$1" ] && [ -n "$3" ] || { sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 domain=$(git -C "$(cd -P "$(dirname "$0")" && pwd)" rev-parse --show-toplevel)
 clone=$(cd "$2" && pwd)
 [ -e "$clone/.git" ] || { echo "open: $2 is not the root of a clone" >&2; exit 2; }
 branch=$3
 case "$1" in */* | .*) echo "open: the case is one folder name, not $1" >&2; exit 2 ;; esac
 target="$domain/.work/$1/$(basename "$clone")"
-[ ! -e "$target" ] || { echo "open: $target is already there" >&2; exit 1; }
-
-# A Git command run by mistake between worktrees fails here instead of acting on the domain.
-[ -e "$domain/.work/.git" ] || git init -q --bare "$domain/.work/.git"
-# The remote decides, not what the clone remembers of it.
-there=0; git -C "$clone" ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1 || there=$?
-[ $there != 0 ] || git -C "$clone" fetch -q --no-write-fetch-head origin "+refs/heads/$branch:refs/remotes/origin/$branch"
-if git -C "$clone" show-ref -q --verify "refs/heads/$branch"; then
-  git -C "$clone" worktree add -q "$target" "$branch"
-elif [ $there = 0 ]; then
-  git -C "$clone" worktree add -q --no-track -b "$branch" "$target" "refs/remotes/origin/$branch"
-  git -C "$clone" config "branch.$branch.remote" origin
-  git -C "$clone" config "branch.$branch.merge" "refs/heads/$branch"
-elif [ $there = 2 ]; then
-  start=$("$domain/.agents/skills/map-repositories/scripts/reference.sh" "$clone")
-  git -C "$clone" worktree add -q --no-track -b "$branch" "$target" "$start"
+common() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null; }
+if [ -e "$target" ]; then
+  [ "$(common "$target")" = "$(common "$clone")" ] && [ "$(git -C "$target" branch --show-current)" = "$branch" ] || {
+    echo "open: $target is already there, and it is not $branch of that clone" >&2; exit 1; }
+  echo "already open: ${target#"$domain"/} on $branch"
 else
-  echo "open: the remote of $clone does not answer" >&2; exit 1
+  # A Git command run by mistake between worktrees fails here instead of acting on the domain.
+  [ -e "$domain/.work/.git" ] || git init -q --bare "$domain/.work/.git"
+  # The remote decides, not what the clone remembers of it.
+  there=0; git -C "$clone" ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1 || there=$?
+  if git -C "$clone" show-ref -q --verify "refs/heads/$branch"; then
+    git -C "$clone" worktree add -q "$target" "$branch"
+  elif [ $there = 0 ]; then
+    git -C "$clone" fetch -q --no-tags --no-write-fetch-head origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+    git -C "$clone" worktree add -q --no-track -b "$branch" "$target" "refs/remotes/origin/$branch"
+    git -C "$clone" config "branch.$branch.remote" origin
+    git -C "$clone" config "branch.$branch.merge" "refs/heads/$branch"
+  elif [ $there = 2 ]; then
+    start=$("$domain/.agents/skills/map-repositories/scripts/reference.sh" "$clone")
+    git -C "$clone" worktree add -q --no-track -b "$branch" "$target" "$start"
+  else
+    echo "open: the remote of $clone does not answer" >&2; exit 1
+  fi
+  echo "opened ${target#"$domain"/} on $branch"
 fi
-echo "opened ${target#"$domain"/} on $branch"
-if [ $there = 0 ]; then
-  behind=$(git -C "$target" rev-list --count "HEAD..refs/remotes/origin/$branch")
-  ahead=$(git -C "$target" rev-list --count "refs/remotes/origin/$branch..HEAD")
-  [ "$behind" = 0 ] || echo "the remote has $behind commit(s) of $branch that this copy lacks; this copy has $ahead that the remote lacks"
-elif [ $there != 2 ]; then
-  echo "could not ask the remote whether $branch has newer commits"
-fi
+"$domain/.agents/skills/develop/scripts/compare.sh" "$target" || true
 # What Git ignores does not come along. The clone's .env files are linked, so that no secret is copied.
 while IFS= read -r -d '' file; do
   case "${file##*/}" in .env | .env.*) ;; *) continue ;; esac
