@@ -34,19 +34,19 @@ In this folder, never run `git clean` with a double `-f`: it deletes `.work/` wi
 Look first, for every repository of the case:
 
 ```bash
-W=.work/<case>/<repo>
-git -C $W branch --show-current                # empty: the commits are on no branch
-git -C $W status --short --ignored             # uncommitted work; "!!" is ignored by Git
-git -C $W ls-files -v | grep '^[a-zS]'         # files whose changes Git hides
-git -C $W log --oneline HEAD --not --remotes   # commits that no remote has
+W='.work/<case>/<repo>'
+git -C "$W" branch --show-current                # empty: the commits are on no branch
+git -C "$W" status --short --ignored             # uncommitted work; "!!" is ignored by Git
+git -C "$W" ls-files -v | grep '^[a-zS]'         # files whose changes Git hides
+git -C "$W" log --oneline HEAD --not --remotes   # commits that no remote has
 ```
 
-Resolve with the user what these show and their request did not already settle; what you created only to run the checks is yours to delete. Removing the worktree deletes ignored and hidden files without a warning: a build folder can be rebuilt, a `.env` that is not a link cannot. It keeps the branch and its commits in the clone. Then:
+Resolve with the user what these show and their request did not already settle; what you created only to run the checks is yours to delete. Removing the worktree deletes ignored and hidden files without a warning: a build folder can be rebuilt, a `.env` that is not a link cannot. It keeps the branch and its commits in the clone. A clone that fetches only some branches does not know what you pushed to another: compare with `git -C "$W" ls-remote origin <branch>`. Then:
 
 ```bash
-[ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect --off $W
-git -C <clone> worktree remove "$PWD/$W"
-rmdir .work/<case>                             # only when no worktree is left in it
+[ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect --off "$W"
+git -C '<clone>' worktree remove "$PWD/$W"
+rmdir '.work/<case>'                           # only when no worktree is left in it
 ```
 
 If it refuses, something is unsaved: never add `--force`. Leave the branch unless the user asks to delete it.

@@ -8,7 +8,8 @@
 set -euo pipefail
 [ $# = 3 ] && [ -n "$1" ] && [ -n "$3" ] || { sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 domain=$(git -C "$(cd -P "$(dirname "$0")" && pwd)" rev-parse --show-toplevel)
-clone=$(git -C "$2" rev-parse --show-toplevel)
+clone=$(cd "$2" && pwd)
+[ -e "$clone/.git" ] || { echo "open: $2 is not the root of a clone" >&2; exit 2; }
 branch=$3
 case "$1" in */* | .*) echo "open: the case is one folder name, not $1" >&2; exit 2 ;; esac
 target="$domain/.work/$1/$(basename "$clone")"
@@ -16,16 +17,20 @@ target="$domain/.work/$1/$(basename "$clone")"
 
 # A Git command run by mistake between worktrees fails here instead of acting on the domain.
 [ -e "$domain/.work/.git" ] || git init -q --bare "$domain/.work/.git"
-git -C "$clone" fetch -q origin
 if git -C "$clone" show-ref -q --verify "refs/heads/$branch"; then
   git -C "$clone" worktree add -q "$target" "$branch"
-elif git -C "$clone" show-ref -q --verify "refs/remotes/origin/$branch"; then
-  git -C "$clone" worktree add -q --track -b "$branch" "$target" "origin/$branch"
 else
-  ref=$(grep -F -- "- **$(basename "$clone")**" "$domain/REPOSITORIES.md" 2>/dev/null | sed -n 's/.*| ref: *\([^ |]*\).*/\1/p' | head -1) || true
-  # A clone keeps the default branch it was made with until it is asked again.
-  [ -n "$ref" ] || git -C "$clone" remote set-head origin --auto >/dev/null
-  git -C "$clone" worktree add -q --no-track -b "$branch" "$target" "origin/${ref:-HEAD}"
+  # The remote decides, not what the clone remembers of it.
+  there=0; git -C "$clone" ls-remote --exit-code origin "refs/heads/$branch" >/dev/null || there=$?
+  case $there in
+    0) git -C "$clone" fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+      git -C "$clone" worktree add -q --no-track -b "$branch" "$target" "refs/remotes/origin/$branch"
+      git -C "$clone" config "branch.$branch.remote" origin
+      git -C "$clone" config "branch.$branch.merge" "refs/heads/$branch" ;;
+    2) start=$("$domain/.agents/skills/map-repositories/scripts/reference.sh" "$clone")
+      git -C "$clone" worktree add -q --no-track -b "$branch" "$target" "$start" ;;
+    *) echo "open: the remote of $clone does not answer" >&2; exit 1 ;;
+  esac
 fi
 echo "opened ${target#"$domain"/} on $branch"
 # What Git ignores does not come along. The clone's .env files are linked, so that no secret is copied.

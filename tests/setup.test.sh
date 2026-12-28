@@ -17,7 +17,7 @@ echo "$*" >>"$HOME/asked"
 case "$1" in
   init) mkdir -p .railguard/bin; printf 'scope: repositories\nselections:\n  - ref: verification-profile:go-quality\n' >.railguard/project.yaml; cp "$0" .railguard/bin/railguard ;;
   remove) rm -r .railguard/project.yaml .railguard/bin ;;
-  connect) echo "${2:-all}: checked on pre-commit." ;;
+  connect) [ ! -e "$HOME/broken" ] || { echo ".work/c/api: NOT connected, a lock."; exit 4; }; echo "${2:-all}: checked on pre-commit." ;;
 esac
 R
 chmod +x "$box/bin/railguard"; export PATH="$box/bin:$PATH"
@@ -89,6 +89,14 @@ ok "changes nothing when it is up to date" 'setup "$d" && grep -q "already up to
 echo K=1 >"$d/.agents/skills/develop/.env"; touch "$d/.agents/skills/develop/.DS_Store"
 ok "refuses to delete a file that Git ignores in a common skill" '! setup "$d" && grep -q "develop/.env" "$box/out" && ! grep -q DS_Store "$box/out" && [ -f "$d/.agents/skills/develop/.env" ]'
 rm "$d/.agents/skills/develop/.env"
+for flag in skip-worktree assume-unchanged; do
+  git -C "$d" update-index --$flag .agents/skills/develop/SKILL.md; echo mine >>"$d/.agents/skills/develop/SKILL.md"
+  ok "refuses to delete a change that Git hides ($flag)" '! setup "$d" && grep -q "develop/SKILL.md" "$box/out" && grep -q "no-$flag" "$box/out" && grep -qx mine "$d/.agents/skills/develop/SKILL.md"'
+  git -C "$d" update-index --no-$flag .agents/skills/develop/SKILL.md; git -C "$d" checkout -q -- .agents/skills/develop/SKILL.md
+done
+printf '!private/\n' >"$d/cases/.gitignore"
+ok "refuses while another rule takes a private case out of the ignored" '! setup "$d" && grep -q "cases/.gitignore" "$box/out"'
+rm "$d/cases/.gitignore"
 git -C "$d" add -f AGENTS.personal.md cases/private; git -C "$d" commit -qm leak
 ok "refuses while Git tracks what is personal or private" '! setup "$d" && grep -q "AGENTS.personal.md" "$box/out" && grep -q "cases/private/x/README.md" "$box/out" && grep -q "git rm --cached" "$box/out"'
 git -C "$d" rm -rq --cached AGENTS.personal.md cases/private; git -C "$d" commit -qm unleak
@@ -98,6 +106,9 @@ ok "and goes on once they are out" 'setup "$d" && [ -f "$d/AGENTS.personal.md" ]
 ok "passes the options on and configures without asking" 'setup "$d" --railguard -- go --harness codex && [ "$(asked)" = "$(printf "init --repositories go --harness codex --yes\nconnect")" ] && grep -q "verification-profile:go-quality" "$box/out"'
 mkdir "$d/.railguard/repositories"; echo x >"$d/.railguard/repositories/clone.yaml"; commit "$d"
 ok "keeps what is configured and connects the open cases" 'setup "$d" && [ "$(asked)" = connect ] && [ -z "$(git -C "$d" status --porcelain)" ]'
+touch "$box/broken"
+ok "fails when an open case is left without checks, and says which" '! setup "$d" && grep -q "api: NOT connected" "$box/out" && grep -q "railguard connect" "$box/out"'
+rm "$box/broken"
 
 # The code of a case
 clone="$box/clone"; git init -q --bare -b main "$box/remote"; git init -q -b main "$clone"; echo a >"$clone/a"; commit "$clone" start
@@ -120,9 +131,18 @@ ok "starts a new branch where the remote's default branch is now" 'open h "$clon
 git -C "$clone" switch -qc poc; echo p >"$clone/p"; commit "$clone" poc; git -C "$clone" push -q origin poc; git -C "$clone" switch -q main
 echo "- **clone**: Pays. | publishes: - | ref: poc | from: x | seen: 0" >>"$d/REPOSITORIES.md"
 ok "or at the branch that its line names" 'open i "$clone" newer && [ -f "$d/.work/i/clone/p" ]'
+git -C "$box/remote" branch -q later poc; git -C "$clone" fetch -q; git -C "$box/remote" branch -qD later poc
+ok "refuses a branch that the remote no longer has" '! open j "$clone" late && grep -q poc "$box/out" && [ ! -e "$d/.work/j/clone" ]'
+sed -i.bak 's/ref: poc/ref: theirs/' "$d/REPOSITORIES.md"
+ok "and does not continue one that only the clone remembers" 'open j "$clone" later && [ ! -e "$d/.work/j/clone/p" ]'
+one="$box/one"; git clone -q --single-branch "$box/remote" "$one"
+ok "continues a branch that a clone of a single one does not fetch" 'open "a case" "$one" theirs && [ "$(git -C "$d/.work/a case/one" rev-parse HEAD)" = "$(git -C "$box/remote" rev-parse theirs)" ] && [ "$(git -C "$one" config branch.theirs.merge)" = refs/heads/theirs ]'
+close=$(sed -n '/^W=/,/^```/p' "$d/.agents/skills/develop/SKILL.md" | grep "^git -C" | grep -v "ls-files\|clone")
+ok "the steps to close work with spaces in the path" '[ -n "$close" ] && (cd "$d" && W=".work/a case/one" && eval "$close")'
 ok "refuses a case outside its folder" '! open ../x "$clone" b && ! open a/b "$clone" b'
 
 # The list against the code
+reference() { "$d/.claude/skills/map-repositories/scripts/reference.sh" "$@"; }
 refresh() { "$d/.claude/skills/map-repositories/scripts/refresh.sh" "$@" >"$box/out" 2>&1; }
 m="$box/map"; mkdir "$m"
 for name in same moved renamed other lost gone; do
@@ -137,9 +157,22 @@ for name in moved renamed; do git clone -q "$box/up-$name" "$box/w-$name"; echo 
 git -C "$m/renamed" remote set-head origin old; git -C "$m/same" remote set-head origin old; rm -rf "$box/up-lost"
 sed -i.bak "s/\(\*\*gone.*seen: \).*/\1abcdef0/" "$d/REPOSITORIES.md"
 before=$(git -C "$m/moved" rev-parse HEAD)
-ok "says which lines are older than the code" 'refresh && grep -qE "^changed +moved: 1 file" "$box/out" && grep -qE "^changed +renamed: 1 file" "$box/out" && grep -qE "^changed +gone:" "$box/out"'
+ok "says which lines are older than the code" 'refresh && grep -qE "^changed +moved: from " "$box/out" && grep -qE "^changed +renamed: from " "$box/out" && grep -qE "^changed +gone:" "$box/out"'
 ok "and which repositories have no line, no clone or no answer" 'grep -qE "^not listed +other" "$box/out" && grep -qE "^no clone +absent" "$box/out" && grep -qE "^not fetched +lost:" "$box/out" && ! grep -q same "$box/out" && grep -q "^1 of 7 " "$box/out"'
-ok "looks only at the ones it is given, and changes no branch" 'refresh same && ! grep -q moved "$box/out" && [ "$(git -C "$m/moved" rev-parse HEAD)" = "$before" ] && [ "$(git -C "$m/renamed" show origin/HEAD:f)" = 2 ]'
+ok "looks only at the ones it is given, and changes no branch" 'refresh same && ! grep -q moved "$box/out" && [ "$(git -C "$m/moved" rev-parse HEAD)" = "$before" ] && [ "$(git -C "$m/renamed" show "$(reference "$m/renamed"):f")" = 2 ]'
+ok "says what it looked at" 'refresh && grep -q "clones directly in ~/map" "$box/out"'
+git -C "$m/moved" config diff.orderFile /nope
+ok "does not take an error of Git for a line that is up to date" 'refresh && grep -qE "^changed +moved:" "$box/out"'
+git clone -q --single-branch "$box/up-same" "$m/narrow"; s=$(git -C "$m/narrow" rev-parse HEAD); echo "- **narrow**: x |ref : old | seen: $s" >>"$d/REPOSITORIES.md"
+ok "reads the branch that a line names, also in a clone that does not fetch it" 'refresh narrow && ! grep -q "narrow" "$box/out"'
+git clone -q "$box/up-same" "$box/w-same"; git -C "$box/w-same" switch -q old; echo 9 >"$box/w-same/f"; commit "$box/w-same"; git -C "$box/w-same" push -q origin old
+ok "and notices when that branch moves" 'refresh narrow && grep -qE "^changed +narrow:" "$box/out"'
+git -C "$box/up-same" branch -qD old
+ok "and when it is gone" 'refresh narrow && grep -qE "^not fetched +narrow:.*old" "$box/out" && ! reference "$m/narrow" 2>/dev/null'
+echo "- **same**: again | ref: main | seen: 0" >>"$d/REPOSITORIES.md"; echo "- bare: x | seen: 0" >>"$d/REPOSITORIES.md"
+ok "takes neither of two lines for a repository, nor one it cannot read" 'refresh && grep -qE "^bad line +same: 2 lines" "$box/out" && grep -qE "^bad line +- bare" "$box/out" && ! reference "$m/same" 2>/dev/null'
+mkdir "$m/group"; git clone -q "$box/up-other" "$m/group/deep"; git clone -q "$box/up-other" "$box/elsewhere"; ln -s "$box/elsewhere" "$m/linked"
+ok "names the clones it did not look at, and follows a link to one" 'refresh && grep -qE "^not looked at +group/deep" "$box/out" && grep -qE "^not listed +linked" "$box/out"'
 
 ok "takes Railguard out" 'setup "$d" --no-railguard && [ "$(asked)" = "remove --all --yes" ] && [ ! -e "$d/.railguard" ]'
 

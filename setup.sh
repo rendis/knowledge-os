@@ -126,7 +126,7 @@ need_railguard() {
 # --- The whole run is a function, so that a download cut short runs nothing.
 
 main() {
-  local arg skill question start end skills template update has new given name hidden shared
+  local arg skill question start end skills template update has new given name hidden shared unchecked=""
   style
   folder="" clones="" choice="" given="" options=()
   while [ $# -gt 0 ]; do
@@ -188,6 +188,9 @@ $(git -C "$folder" status --short --untracked-files=all -- "${common[@]}")"
     hidden=$(for skill in $skills; do git -C "$folder" ls-files --others --ignored --exclude-standard -- ".agents/skills/$skill"; done | grep -v '\(^\|/\)\.DS_Store$') || true
     [ -z "$hidden" ] || fail "the update would delete these files, which Git ignores. Move them out of the common skills first:
 $hidden"
+    hidden=$(git -C "$folder" ls-files -v -- "${common[@]}" | grep '^[a-zS] ') || true
+    [ -z "$hidden" ] || fail "Git hides the changes to these common files, and the update would delete them. Show them with git update-index --no-skip-worktree --no-assume-unchanged <file>, and save what is yours:
+$hidden"
     shared=$(git -C "$folder" ls-files -- AGENTS.personal.md cases/private)
     [ -z "$shared" ] || fail "Git tracks files that are only yours, so whoever has this folder sees them. Take them out with git rm --cached, and commit. The history keeps them:
 $shared"
@@ -225,6 +228,17 @@ $shared"
   if [ -z "$update" ]; then
     mkdir -p "$folder"; folder=$(cd "$folder" && pwd -P)
     git init -q -b main "$folder"
+  fi
+  touch "$folder/.gitignore"
+  [ -z "$(tail -c1 "$folder/.gitignore")" ] || echo >>"$folder/.gitignore"
+  while IFS= read -r name; do
+    [ -z "$name" ] || grep -qxF -- "$name" "$folder/.gitignore" || printf '%s\n' "$name" >>"$folder/.gitignore"
+  done <"$template/.gitignore"
+  for name in AGENTS.personal.md cases/private/any .work/any; do
+    git -C "$folder" check-ignore -q "$name" || fail "Git would share $name, which is only yours, because of a rule that starts with !. Take it out:
+$(cd "$folder" && grep -Hn '^!' .gitignore cases/.gitignore 2>/dev/null)"
+  done
+  if [ -z "$update" ]; then
     mkdir -p "$folder/notes"; : >"$folder/notes/.gitkeep"
     cp "$template/AGENTS.md" "$folder/AGENTS.md"
   else
@@ -244,11 +258,6 @@ $shared"
     cp -R "$template/.agents/skills/$skill" "$folder/.agents/skills/$skill"
     ln -sfn "../../.agents/skills/$skill" "$folder/.claude/skills/$skill"
   done
-  touch "$folder/.gitignore"
-  [ -z "$(tail -c1 "$folder/.gitignore")" ] || echo >>"$folder/.gitignore"
-  while IFS= read -r name; do
-    [ -z "$name" ] || grep -qxF -- "$name" "$folder/.gitignore" || printf '%s\n' "$name" >>"$folder/.gitignore"
-  done <"$template/.gitignore"
   personal=""
   if [ ! -e "$folder/AGENTS.personal.md" ]; then personal=1; cp "$template/.agents/personal.md" "$folder/AGENTS.personal.md"; fi
   [ -z "$clones" ] || save_clones
@@ -292,7 +301,7 @@ $shared"
       section "Railguard" "${d}checks the commits of the code in .work/, and that none adds a secret, here included$x"
       while IFS= read -r name; do entry "·" "$name" ""; done < <(sed -n 's/^ *- ref: *//p' "$folder/.railguard/project.yaml")
       # Applying a configuration connects the open cases; one that was already there does it here.
-      connections=$(railguard --cwd "$folder" connect 2>&1) || true
+      connections=$(railguard --cwd "$folder" connect 2>&1) || unchecked=1
       case "$connections" in "No repository"*) line "${d}The agent connects each repository it opens: you do not have to$x" ;; *) while IFS= read -r name; do line "$name"; done <<<"$connections" ;; esac
     else
       section "Railguard" "${y}not configured: it checks nothing yet$x"
@@ -325,6 +334,7 @@ $shared"
     fi
   fi
   close_frame "$(if [ -n "$update" ]; then echo "Updated"; else echo "Created"; fi) $(short "$folder")"
+  [ -z "$unchecked" ] || fail "the domain is in place, but Railguard does not check the code that says NOT connected. Fix it, then run there: railguard connect"
 }
 
 main "$@"

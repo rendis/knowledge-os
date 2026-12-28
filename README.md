@@ -94,7 +94,7 @@ You connect nothing by hand: the cases already open are connected then, and the 
 | Say | What happens |
 |---|---|
 | "Why did yesterday's load fail?" | It answers from the notes, the cases, the code and the live sources, and says what is demonstrated and what is inferred |
-| "Who consumes this topic?" | It searches `REPOSITORIES.md` and confirms in the code. To name them all, it first checks which lines are missing or old, and searches every clone too |
+| "Who consumes this topic?" | It searches `REPOSITORIES.md` and confirms in the code. To name them all, it first checks which lines are missing or old, searches every clone too, and says what it could not look at |
 | "Refresh the list of repositories" | It reads again only the ones whose code changed after their line |
 | "Where is this service deployed?" | It answers from its line in `REPOSITORIES.md`, with the date, and asks the platform when the line is old or you want the current version |
 | "Investigate ABC-123" | It opens a case, looks for similar ones and records each finding with its evidence |
@@ -104,7 +104,7 @@ You connect nothing by hand: the cases already open are connected then, and the 
 
 ## Extend it
 
-An update never touches what you add:
+An update never touches what you add. Only the names of the template's skills (`develop`, `inspect-database` and `map-repositories`) are taken: it replaces a skill of yours with one of them, and Git keeps the old one.
 
 | You have | It goes in | The agent loads it |
 |---|---|---|
