@@ -4,6 +4,8 @@ A template for a folder where AI agents work with what a team knows about its sy
 
 It is plain text and Git, with a script that creates and updates the folders.
 
+[See the tour](https://rendis.github.io/knowledge-os/)
+
 ```text
 <domain>/
 ├── AGENTS.md              the framework's rules, then the ones of the domain
@@ -19,6 +21,48 @@ It is plain text and Git, with a script that creates and updates the folders.
 ```
 
 Keep one folder per domain. Domains that do not share systems should not share a folder: each stays small and specialized. When a question reaches another one, the agent reads it in its folder, which each person names in `AGENTS.personal.md` (`Other domains: orders in ~/domains/orders`).
+
+## Why not just the agent?
+
+An agent already reads code and investigates very well. What it cannot know is what your team learned and never put in the code. The folder keeps that, and nothing else.
+
+> [!TIP]
+> **If you work in one repository and its code says it all, you do not need it.**
+
+| | The agent alone | With the folder |
+|---|---|---|
+| **What production does, what was decided and why** | Does not know: the code does not say it | Reads it, with its date and source |
+| **What an investigation finds** | Is lost when the session ends | Stays for you and for your team |
+| **Which systems connect** | Searches every repository, each time | Finds it in a list and opens only those |
+| **How the code works** | Reads the code | Reads the code too: here it adds nothing |
+
+In ten questions that the code does not answer, the agent alone gave 6 correct facts out of 72, and 69 with the folder. It is a small test, in one real domain, graded blind.
+
+**It is simple on purpose.** There is no program to install and no commands to learn: they are text files in Git, and you ask your agent in your own words.
+
+## The skills it brings
+
+You never call them by name: you ask, and the agent opens the one it needs.
+
+| Skill | You ask | What the agent does |
+|---|---|---|
+| [`develop`](.agents/skills/develop/SKILL.md) | "Fix it" | Opens the repository in its own branch inside the folder, without touching your clones. When it closes it, it first checks that no work is lost |
+| [`inspect-database`](.agents/skills/inspect-database/SKILL.md) | "Was this order paid?" | Looks at the live data of any database, only reading |
+| [`map-repositories`](.agents/skills/map-repositories/SKILL.md) | "Who consumes this topic?" | Keeps the list of repositories and their connections, and finds which lines are missing or old |
+
+Investigating needs no skill: how to do it and how to write it down is in `AGENTS.md`, which the agent always reads. [Add your own](#where-each-thing-goes) for what only your domain needs.
+
+## The team's file and yours
+
+`AGENTS.md` holds the rules everyone shares. `AGENTS.personal.md` is only yours: the agent reads it at the start of each session, and Git ignores it, so nobody else sees it and each person works in their own way.
+
+```text
+Repositories cloned in: ~/repos
+Answer in Spanish, short, with the result first.
+Ask me before you open a pull request.
+```
+
+You do not have to edit it. Tell the agent "from now on…", and it offers to save it there.
 
 ## Create or update a domain
 
@@ -134,7 +178,7 @@ Before you share a domain that existed before that check, scan its whole history
 
 ## The `kos` command
 
-Up to `v0.22.50` this repository shipped a program. It was removed because, in our own comparisons, it did not make the answers better than a folder of plain text, which costs less to maintain. The last version is in the tag [`v0.22.50`](https://github.com/rendis/knowledge-os/tree/v0.22.50).
+Up to `v0.22.50` this repository shipped a program. It was removed because, in our own comparisons, it did not make the answers better than a folder of plain text, which costs less to maintain. If you have a vault of that program, [migrate it](docs/migration.md). The last version is in the tag [`v0.22.50`](https://github.com/rendis/knowledge-os/tree/v0.22.50).
 
 ## License
 

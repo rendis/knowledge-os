@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>knowledge-os · Ask your agent. Keep what it learns.</title>
+  <meta name="description" content="A plain-text folder where your coding agents work with what your team knows and the code does not say.">
+  <meta name="theme-color" content="#fff4e2">
+  <link rel="icon" href="assets/kos.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/geist-pixel-square.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="guide.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main" data-es="Ir al contenido">Skip to content</a>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="assets/kos.svg" width="36" height="28" alt="">knowledge-os</a>
+      <button id="menu" aria-expanded="false" aria-controls="links" aria-label="Menu">☰</button>
+      <nav id="links">
+        <a href="#workflow" data-es="Recorrido">Tour</a>
+        <a href="#why" data-es="Por qué">Why</a>
+        <a href="#sources" data-es="Fuentes">Sources</a>
+        <a href="#folder" data-es="La carpeta">The folder</a>
+        <a href="#railguard">Railguard</a>
+        <a href="#quickstart" data-es="Empezar">Quickstart</a>
+      </nav>
+      <div class="languages">
+        <a href="?lang=en" lang="en" hreflang="en" aria-label="English">EN</a>
+        <span aria-hidden="true">/</span>
+        <a href="?lang=es" lang="es" hreflang="es" aria-label="Español">ES</a>
+      </div>
+      <a class="github" aria-label="GitHub" href="https://github.com/rendis/knowledge-os">
+        <img src="assets/github-original.svg" width="19" height="19" alt=""><span>GitHub ↗</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="hero">
+      <div class="wrap">
+        <h1><span data-es="Pregunta a tu agente.">Ask your agent.</span>
+          <span class="pixel" data-es="Guarda lo que aprende.">Keep what it learns.</span></h1>
+        <p data-es="Una carpeta de texto donde tus agentes trabajan con lo que tu equipo sabe y el código no dice: decisiones, incidentes, procedimientos y cómo se conectan tus sistemas.">A plain-text folder where your agents work with what your team knows and the code does not say: decisions, incidents, procedures and how your systems connect.</p>
+        <div class="actions">
+          <a class="primary" href="#workflow"><span data-es="Iniciar recorrido">Start tour</span><span aria-hidden="true">→</span></a>
+          <a href="#quickstart"><span data-es="Crear una carpeta">Create a folder</span></a>
+        </div>
+      </div>
+    </div>
+
+    <section id="workflow" class="wrap" aria-labelledby="tour-title">
+      <div class="destinations" aria-hidden="true">
+        <span id="map"></span><span id="ask"></span><span id="investigate"></span><span id="fix"></span><span id="keep"></span>
+      </div>
+      <div class="tour-heading">
+        <h2 id="tour-title" data-es="De la duda al arreglo">From question to fix</h2>
+        <button id="play"><span aria-hidden="true">▶</span> <span data-es="Reproducir">Play tour</span></button>
+      </div>
+      <div class="track" role="group" aria-label="Docks" style="--stop:0">
+        <div class="water" aria-hidden="true">
+          <svg viewBox="0 0 62 36" shape-rendering="crispEdges">
+            <path fill="#122036" d="M0 20h6v-2h4v-8h4V7h20v3h4v8h8V4h3V1h10v3h3v13h-3v3h3v5h-3v4h-4v4h-5v3H12v-3H7v-4H3v-4H0z"/>
+            <path fill="#fff3d7" d="M15 9h18v5H15zm-3 6h12v5H12zm13 0h12v5H25z"/>
+            <path fill="#ff7049" d="M22 9h3v5h-3zm-5 6h2v5h-2zm13 0h2v5h-2z"/>
+            <path fill="#c9a77c" d="M31 10h2v3h-2zm-9 6h2v3h-2zm13 0h2v3h-2z"/>
+            <path fill="#a9683a" d="M2 21h55v3h-3v4h-4v4h-4v2H13v-2H8v-4H4v-3H2z"/>
+            <path fill="#7a4526" d="M5 26h48v2h-4v4h-4v2H13v-2H8v-4H5z"/>
+            <path fill="#a9683a" d="M47 3h9v2h-7v16h-2z"/>
+            <path fill="#ff9d3b" d="M52 7h8v9h-8z"/>
+            <path fill="#ffe88a" d="M54 9h4v5h-4z"/>
+          </svg>
+        </div>
+        <button aria-controls="create-panel" aria-current="step">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#e17622" d="M1 5h9v2h12v13H1z"/>
+            <path fill="#fff4db" d="M5 3h13v12H5z"/>
+            <path fill="#719cc5" d="M7 5h9v2H7zm0 3h6v2H7z"/>
+            <path fill="#ffcb58" d="M2 11h21v3h-1v3h-1v3H1v-5h1z"/>
+            <path fill="#fff0a0" d="M2 11h21v2H2z"/>
+          </svg>
+          <span data-es="Crea">Create</span>
+        </button>
+        <button aria-controls="map-panel" data-stop="map">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#fff4db" d="M2 4h6v2h8V4h6v16h-6v-2H8v2H2z"/>
+            <path fill="#d9c7a0" d="M8 6h2v12H8zm8-2h-2v14h2z"/>
+            <path fill="#5586b1" d="M6 9h11v2H6zm9 2h2v4h-2z"/>
+            <path fill="#ff7049" d="M4 7h4v5H4zm10 7h5v4h-5z"/>
+            <path fill="#128764" d="M15 7h5v5h-5z"/>
+          </svg>
+          <span data-es="Mapea">Map</span>
+        </button>
+        <button aria-controls="ask-panel" data-stop="ask">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#c5e1f1" d="M3 3h18v2h1v11h-1v2h-9v2h-2v2H7v-4H3v-2H2V5h1z"/>
+            <path fill="#162841" d="M9 6h6v2h1v3h-2v1h-1v2h-2v-3h1v-1h1V8H10v2H8V7h1zm2 9h2v2h-2z"/>
+          </svg>
+          <span data-es="Pregunta">Ask</span>
+        </button>
+        <button aria-controls="investigate-panel" data-stop="investigate">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#ffcb58" d="M6 1h7v2h3v3h2v7h-2v2h1l6 6v2h-3l-5-6v-1h-2v1H6v-2H3v-3H1V6h2V3h3z"/>
+            <path fill="#d4effa" d="M7 4h5v2h3v7h-3v2H7v-2H4V6h3z"/>
+            <path fill="#fff" d="M7 6h3v2H8v2H6V7h1z"/>
+          </svg>
+          <span data-es="Investiga">Investigate</span>
+        </button>
+        <button aria-controls="fix-panel" data-stop="fix">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#c5e1f1" d="M14 2h5l-5 5 3 3 5-5v6h-2v2h-6l-9 9H2v-4l9-9V5z"/>
+            <path fill="#5586b1" d="m4 18 8-8 2 2-8 8H4z"/>
+          </svg>
+          <span data-es="Corrige">Fix</span>
+        </button>
+        <button aria-controls="keep-panel" data-stop="keep">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#7a4526" d="M1 2h22v20H1z"/>
+            <path fill="#3a2113" d="M3 4h18v7H3zm0 9h18v7H3z"/>
+            <path fill="#fff4db" d="M4 6h4v5H4zm5-1h2v6H9zm7 9h4v6h-4z"/>
+            <path fill="#47d9a7" d="M12 6h3v5h-3zm-8 9h3v5H4z"/>
+            <path fill="#ff7049" d="M17 5h3v6h-3zm-9 9h3v6H8z"/>
+            <path fill="#ffcb58" d="M12 15h3v5h-3z"/>
+          </svg>
+          <span data-es="Guarda">Keep</span>
+        </button>
+      </div>
+
+      <div class="scenes" aria-live="polite">
+        <article id="create-panel">
+          <div>
+            <h3 data-es="Una carpeta por dominio">One folder per domain</h3>
+            <p data-es="Un comando crea la carpeta de pagos. Pregunta dónde tienes tus clones y si quieres revisar el código con Railguard.">One command creates the folder for payments. It asks where you keep your clones and whether to check the code with Railguard.</p>
+            <p data-es="No instala ningún programa. Ábrela con Claude Code, Codex u otro agente que lea AGENTS.md.">It installs no program of its own. Open it with Claude Code, Codex or another agent that reads AGENTS.md.</p>
+          </div>
+          <div class="terminal"><div class="bar"><i></i>terminal</div>
+            <pre><code><b>$</b> curl -fsSL …/knowledge-os/main/setup.sh \
+    | bash -s -- ~/domains/payments
+
+<em>Created</em><span class="row"><b class="success">+ AGENTS.md</b><span>the framework's rules, then yours</span></span><span class="row"><b class="success">+ REPOSITORIES.md</b><span>the repositories of the domain</span></span><span class="row"><b class="success">+ notes/</b><span>what the code does not say</span></span><span class="row"><b class="success">+ cases/</b><span>one folder per investigation</span></span><span class="row"><b class="success">+ .agents/skills/</b><span>develop, inspect-database, …</span></span></code></pre>
+          </div>
+        </article>
+
+        <article id="map-panel" inert>
+          <div>
+            <h3 data-es="Cómo se conecta todo">How it all connects</h3>
+            <q data-es="Lista los repositorios de mis clones">List the repositories from my clones</q>
+            <p data-es="El agente lee el código y escribe una línea por repositorio: qué hace, qué publica, qué consume y dónde corre.">The agent reads the code and writes one line per repository: what it does, publishes and consumes, and where it runs.</p>
+            <p data-es="Para refrescar la lista, lee solo los que cambiaron.">To refresh the list, it reads only the ones that changed.</p>
+          </div>
+          <div class="terminal"><div class="bar"><i></i>REPOSITORIES.md</div>
+            <pre><code lang="en">- <b>refunds-api</b>: accepts refund requests
+  | publishes: <em>refund-created</em>
+  | consumes: - | stores: refunds
+  | runs: prd Cloud Run pay-prd refunds-api (2026-01-31)
+
+- <b>refunds-worker</b>: pays the refunds
+  | publishes: -
+  | consumes: <em>refund-created</em> | stores: payouts
+  | runs: prd GKE pay-prd/refunds refunds-worker (2026-01-31)</code><code lang="es">- <b>refunds-api</b>: recibe solicitudes de reembolso
+  | publishes: <em>refund-created</em>
+  | consumes: - | stores: refunds
+  | runs: prd Cloud Run pay-prd refunds-api (2026-01-31)
+
+- <b>refunds-worker</b>: paga los reembolsos
+  | publishes: -
+  | consumes: <em>refund-created</em> | stores: payouts
+  | runs: prd GKE pay-prd/refunds refunds-worker (2026-01-31)</code></pre>
+          </div>
+        </article>
+
+        <article id="ask-panel" inert>
+          <div>
+            <h3 data-es="Respuestas con su fuente">Answers with their source</h3>
+            <q data-es="¿Quién consume refund-created?">Who consumes refund-created?</q>
+            <p data-es="La lista le dice dónde mirar y el código lo confirma, en la rama que tiene hoy el remoto.">The list tells it where to look, and the code confirms it, on the branch that the remote has today.</p>
+            <p data-es="Dice qué está demostrado, qué es una deducción y qué no pudo revisar.">It says what is demonstrated, what is inferred and what it could not look at.</p>
+          </div>
+          <div class="terminal"><div class="bar"><i></i>payments / <span data-es="agente">agent</span></div>
+            <pre><code lang="en"><b>&gt;</b> Who consumes refund-created?
+
+One consumer: <em>refunds-worker</em>.
+<span class="row"><b class="success">Demonstrated</b><span>main.go subscribes to it, at the commit that main has now.</span></span><span class="row"><b class="success">Covered</b><span>the 2 repositories of the domain, at their current commit.</span></span><span class="row"><b class="failure">Unresolved</b><span>a consumer outside this domain would not appear here.</span></span></code><code lang="es"><b>&gt;</b> ¿Quién consume refund-created?
+
+Un consumidor: <em>refunds-worker</em>.
+<span class="row"><b class="success">Demostrado</b><span>main.go se suscribe, en el commit que tiene main ahora.</span></span><span class="row"><b class="success">Revisado</b><span>los 2 repositorios del dominio, en su commit actual.</span></span><span class="row"><b class="failure">Sin resolver</b><span>un consumidor fuera de este dominio no aparecería aquí.</span></span></code></pre>
+          </div>
+        </article>
+
+        <article id="investigate-panel" inert>
+          <div>
+            <h3 data-es="Cada hallazgo, con evidencia">Every finding, with evidence</h3>
+            <q data-es="Investiga ABC-123: hay reembolsos pagados dos veces">Investigate ABC-123: some refunds are paid twice</q>
+            <p data-es="El agente busca casos parecidos, abre uno y anota lo que encuentra mientras avanza.">The agent looks for similar cases, opens one and writes down what it finds as it goes.</p>
+            <p data-es="Mañana, tú u otra persona dicen “retoma ABC-123”, con el agente que prefieran.">Tomorrow, you or someone else can say “resume ABC-123”, with any agent.</p>
+          </div>
+          <div class="terminal"><div class="bar"><i></i>cases/2026-01-31-ABC-123/README.md</div>
+            <pre><code lang="en"><b># ABC-123: some refunds are paid twice</b>
+
+<em>Status:</em> open
+<em>Summary:</em> the worker pays again when a message is
+redelivered. Next: make the payment idempotent.
+
+- E-001 (2026-01-31, payouts): 14 refunds have two rows
+  with the same refund_id.
+- F-001 <span class="success">[demonstrated]</span> refunds-worker inserts without
+  checking the refund_id. Rests on E-001.</code><code lang="es"><b># ABC-123: hay reembolsos pagados dos veces</b>
+
+<em>Status:</em> open
+<em>Summary:</em> el worker paga otra vez cuando un mensaje se
+entrega de nuevo. Sigue: que el pago sea idempotente.
+
+- E-001 (2026-01-31, payouts): 14 reembolsos tienen dos
+  filas con el mismo refund_id.
+- F-001 <span class="success">[demonstrated]</span> refunds-worker inserta sin revisar
+  el refund_id. Se apoya en E-001.</code></pre>
+          </div>
+        </article>
+
+        <article id="fix-panel" inert>
+          <div>
+            <h3 data-es="El código, en su propia rama">The code, on its own branch</h3>
+            <q data-es="Corrígelo">Fix it</q>
+            <p data-es="El agente abre el repositorio en una copia de trabajo aparte, dentro de la misma carpeta. Tus clones no se tocan.">The agent opens the repository in a separate working copy, inside the same folder. Your clones are not touched.</p>
+            <p><span data-es="Empieza por una prueba que falla. Si usas">It starts with a test that fails. With</span> <a class="mention" href="#railguard">Railguard</a><span data-es=", cada commit y cada push pasan por sus controles.">, each commit and push goes through its checks.</span></p>
+          </div>
+          <div class="terminal"><div class="bar"><i></i>.work/2026-01-31-ABC-123/refunds-worker</div>
+            <pre><code>opened .work/2026-01-31-ABC-123/refunds-worker
+on fix/ABC-123
+<em>checked on pre-commit and pre-push by the Railguard
+of ~/domains/payments</em>
+
+<b>$</b> git commit -m "fix: pay each refund once"
+<span class="success">ok</span>   go-quality/format  1 Go file(s) formatted
+<span class="success">ok</span>   go-quality/test  Tests passed for .
+<span class="success">ok</span>   secret-guard/secrets  No secret in the change</code></pre>
+          </div>
+        </article>
+
+        <article id="keep-panel" inert>
+          <div>
+            <h3 data-es="Lo aprendido queda">What was learned stays</h3>
+            <q data-es="Cierra el caso">Close the case</q>
+            <p data-es="Lo que otros van a necesitar pasa a una nota, con su fecha y su fuente. La copia de trabajo se cierra sin perder nada.">What others will need moves to a note, with its date and source. The working copy closes without losing work.</p>
+            <p data-es="La próxima vez, nadie parte de cero.">Next time, nobody starts from zero.</p>
+          </div>
+          <div class="terminal"><div class="bar"><i></i>notes/<span data-es="Reembolsos.md">Refunds.md</span></div>
+            <pre><code lang="en"><b># Refunds</b>
+
+- The queue can deliver <em>refund-created</em> more than once.
+  Since 2026-02-03 the worker pays each refund_id once.
+  <em>Seen in:</em> cases/2026-01-31-ABC-123
+
+- The 14 refunds paid twice in January were recovered by
+  Finance, not by the system (2026-02-05, agreed with them).</code><code lang="es"><b># Reembolsos</b>
+
+- La cola puede entregar <em>refund-created</em> más de una vez.
+  Desde el 2026-02-03 el worker paga cada refund_id una vez.
+  <em>Visto en:</em> cases/2026-01-31-ABC-123
+
+- Finanzas recuperó los 14 reembolsos pagados dos veces en
+  enero, no el sistema (2026-02-05, acordado con ellos).</code></pre>
+          </div>
+        </article>
+      </div>
+
+      <div class="controls">
+        <button id="back" disabled>← <span data-es="Anterior">Previous</span></button>
+        <span id="position">01 / 06</span>
+        <button id="next"><span data-es="Siguiente">Next</span> →</button>
+      </div>
+    </section>
+
+    <section class="wrap" id="why" aria-labelledby="why-title">
+      <div class="why-text">
+        <h2 id="why-title" data-es="¿Por qué no el agente solo?">Why not just the agent?</h2>
+        <div>
+          <p data-es="Un agente ya lee código e investiga muy bien. Lo que no puede saber es lo que tu equipo aprendió y nunca quedó en el código. La carpeta guarda eso, y nada más.">An agent already reads code and investigates very well. What it cannot know is what your team learned and never put in the code. The folder keeps that, and nothing else.</p>
+          <p class="callout" data-es="Si trabajas en un solo repositorio y su código lo dice todo, no la necesitas.">If you work in one repository and its code says it all, you do not need it.</p>
+        </div>
+      </div>
+      <div class="why-proof">
+        <table>
+          <thead><tr><td></td><th scope="col" data-es="El agente solo">The agent alone</th><th scope="col" data-es="Con la carpeta">With the folder</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" data-es="Qué hace producción, qué se decidió y por qué">What production does, what was decided and why</th><td data-es="No lo sabe: el código no lo dice">Does not know: the code does not say it</td><td data-es="Lo lee, con su fecha y su fuente">Reads it, with its date and source</td></tr>
+            <tr><th scope="row" data-es="Lo que encuentra una investigación">What an investigation finds</th><td data-es="Se pierde al cerrar la sesión">Is lost when the session ends</td><td data-es="Queda para ti y para tu equipo">Stays for you and for your team</td></tr>
+            <tr><th scope="row" data-es="Qué sistemas se conectan">Which systems connect</th><td data-es="Lo busca en todos los repos, cada vez">Searches every repository, each time</td><td data-es="Lo ve en una lista y abre solo esos">Finds it in a list and opens only those</td></tr>
+            <tr><th scope="row" data-es="Cómo funciona el código">How the code works</th><td data-es="Lee el código">Reads the code</td><td data-es="También lee el código: aquí no aporta más">Reads the code too: here it adds nothing</td></tr>
+          </tbody>
+        </table>
+        <div>
+          <p class="score"><span><b>6</b> <span data-es="el agente solo">the agent alone</span></span><span><b>69</b> <span data-es="con la carpeta">with the folder</span></span></p>
+          <p data-es="Datos correctos, de 72, en diez preguntas que el código no responde. Es una prueba pequeña, en un solo dominio real, evaluada a ciegas.">Correct facts, out of 72, in ten questions the code does not answer. A small test, in one real domain, graded blind.</p>
+          <h3 data-es="Simple a propósito">Simple on purpose</h3>
+          <p data-es="No hay programa que instalar ni comandos que aprender: son archivos de texto en Git, y le preguntas a tu agente con tus palabras.">There is no program to install and no commands to learn: they are text files in Git, and you ask your agent in your own words.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sources" class="route">
+      <div class="wrap">
+        <h2 data-es="De dónde sale la respuesta">Where the answer comes from</h2>
+        <dl>
+          <div><dt data-es="El código">The code</dt><dd data-es="Dice cómo funciona. El agente lo lee en cada pregunta, así que no hay una copia que mantener al día.">It says how things work. The agent reads it for each question, so there is no copy of it to keep up to date.</dd></div>
+          <div><dt data-es="Notas y casos">Notes and cases</dt><dd data-es="Dicen lo que el código no puede: qué pasó, qué se decidió y por qué, y qué trampas hay. Cada dato lleva fecha y fuente.">They say what the code cannot: what happened, what was decided and why, and where the traps are. Each fact has a date and a source.</dd></div>
+          <div><dt data-es="Los sistemas vivos">The live systems</dt><dd data-es="La base de datos, los registros o el tablero confirman lo que pudo cambiar. Las claves nunca se guardan en la carpeta.">The database, the logs or the tracker confirm what may have changed. Secrets are never kept in the folder.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="wrap split" id="folder" aria-labelledby="folder-title">
+      <div>
+        <h2 id="folder-title" data-es="Solo texto y Git">Just text and Git</h2>
+        <p data-es="Tu equipo comparte la carpeta como cualquier repositorio: se revisa con git diff y se integra con un pull request.">Your team shares the folder like any repository: you review it with git diff and merge it with a pull request.</p>
+        <p><b>AGENTS.personal.md</b> <span data-es="es solo tuyo: dónde tienes tus clones, cómo quieres que te responda y qué debe preguntarte antes. Dile “de ahora en adelante…” y te ofrece guardarlo ahí.">is only yours: where your clones are, how you want your answers and what it must ask you first. Say “from now on…”, and it offers to save it there.</span></p>
+        <p data-es="Git ignora ese archivo y tus casos privados, así que nunca se suben.">Git ignores that file and your private cases, so they are never pushed.</p>
+        <p data-es="Agrega tus propias reglas, skills y herramientas. Una actualización cambia solo los archivos comunes y nunca toca tus notas ni tus casos.">Add your own rules, skills and tools. An update changes only the common files and never touches your notes or cases.</p>
+        <p><a href="https://github.com/rendis/knowledge-os#where-each-thing-goes" data-es="Dónde va cada cosa">Where each thing goes</a></p>
+      </div>
+      <div class="terminal"><div class="bar"><i></i>~/domains/payments</div>
+        <pre><code><span class="row"><b>AGENTS.md</b><span data-es="las reglas">the rules</span></span><span class="row"><b>AGENTS.personal.md</b><span data-es="cómo trabajas tú, solo tuyo">how you work, only yours</span></span><span class="row"><b>REPOSITORIES.md</b><span data-es="los repos y sus conexiones">the repos and their connections</span></span><span class="row"><b>notes/</b><span data-es="lo que se sabe">what is known</span></span><span class="row"><b>cases/</b><span data-es="una carpeta por investigación">one folder per investigation</span></span><span class="row"><b>.agents/skills/</b><span data-es="cómo se hace cada tarea">how each task is done</span></span><span class="row"><b>.railguard/</b><span data-es="los controles, si usas Railguard">the checks, with Railguard</span></span><span class="row"><b>.work/</b><span data-es="el código de los casos abiertos">the code of open cases</span></span></code></pre>
+      </div>
+    </section>
+
+    <section class="wrap" id="skills" aria-labelledby="skills-title">
+      <h2 id="skills-title" data-es="Las skills que trae">The skills it brings</h2>
+      <p data-es="No las llamas por su nombre: pides, y el agente abre la que necesita.">You never call them by name: you ask, and the agent opens the one it needs.</p>
+      <dl>
+        <div><dt><a href="https://github.com/rendis/knowledge-os/blob/main/.agents/skills/develop/SKILL.md">develop</a></dt><dd><q data-es="Corrígelo">Fix it</q><p data-es="Abre el repositorio en su propia rama dentro de la carpeta, sin tocar tus clones. Antes de cerrarlo, comprueba que no se pierda trabajo.">Opens the repository in its own branch inside the folder, without touching your clones. Before closing it, it checks that no work is lost.</p></dd></div>
+        <div><dt><a href="https://github.com/rendis/knowledge-os/blob/main/.agents/skills/inspect-database/SKILL.md">inspect-database</a></dt><dd><q data-es="¿Se pagó este pedido?">Was this order paid?</q><p data-es="Mira los datos reales de cualquier base de datos, solo leyendo.">Looks at the live data of any database, only reading.</p></dd></div>
+        <div><dt><a href="https://github.com/rendis/knowledge-os/blob/main/.agents/skills/map-repositories/SKILL.md">map-repositories</a></dt><dd><q data-es="¿Quién consume este topic?">Who consumes this topic?</q><p data-es="Mantiene la lista de repositorios y sus conexiones, y encuentra qué líneas faltan o quedaron viejas.">Keeps the list of repositories and their connections, and finds which lines are missing or old.</p></dd></div>
+      </dl>
+      <p data-es="Investigar no necesita una skill: esas reglas están en AGENTS.md, que el agente siempre lee. Agrega las tuyas para lo que solo tu dominio necesita.">Investigating needs no skill: those rules are in AGENTS.md, which the agent always reads. Add your own for what only your domain needs.</p>
+    </section>
+
+    <section id="railguard" class="route" aria-labelledby="railguard-title">
+      <div class="wrap split">
+        <div>
+          <h2 id="railguard-title" data-es="Revisado por Railguard">Checked by Railguard</h2>
+          <p data-es="Las instrucciones guían al agente, pero no garantizan nada. Si integras Railguard, cada commit y cada push de tus casos pasan por controles que siempre dan el mismo resultado, y uno que falla los detiene.">Instructions guide the agent; they guarantee nothing. Integrate Railguard, and each commit and push from your cases goes through deterministic checks. One that fails stops it.</p>
+          <p data-es="Eliges los lenguajes una sola vez, para todos los repositorios. Uno con su propio Railguard conserva sus reglas.">You choose the languages once, for every repository. One with its own Railguard keeps its own rules.</p>
+          <div class="actions">
+            <a href="https://rendis.github.io/agent-railguard/"><img src="assets/railguard.svg" alt="" width="36" height="28"><span data-es="Conocer Railguard">Meet Railguard</span> <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/rendis/agent-railguard">GitHub ↗</a>
+          </div>
+        </div>
+        <div class="terminal"><div class="bar"><i></i>refunds-worker / pre-commit</div>
+          <pre><code><b>$</b> git commit -am "fix: pay each refund once"
+<span class="failure">FAIL go-quality/format  1 Go file(s) need gofmt</span>
+    gofmt -w main.go
+<span class="success">ok</span>   go-quality/vet  go vet passed for .
+<span class="success">ok</span>   go-quality/test  Tests passed for .
+<span class="success">ok</span>   secret-guard/secrets  No secret in the change
+<em>Result:</em> FAILED — 1 failed, 3 passed</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap split" id="quickstart" aria-labelledby="setup-title">
+      <div>
+        <h2 id="setup-title" data-es="Crea tu primer dominio">Create your first domain</h2>
+        <p data-es="El mismo comando crea la carpeta y, más adelante, la actualiza. No hace ningún commit: revisas el resultado con git diff.">The same command creates the folder and later updates it. It commits nothing: review the result with git diff.</p>
+        <p data-es="Después abre tu agente en ella y pídele que liste tus repositorios.">Then open your agent there and ask it to list your repositories.</p>
+      </div>
+      <div>
+        <div class="command">
+          <pre><code>curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh | bash -s -- <span>~/domains/payments</span></code></pre>
+          <button class="copy" aria-label="Copy command"></button>
+        </div>
+        <p class="hint"><span data-es="Sin preguntas, para un script o un agente:">Without questions, for a script or an agent:</span> <a href="https://github.com/rendis/knowledge-os#create-or-update-a-domain" data-es="las opciones">the options</a>.</p>
+        <p class="hint"><span data-es="¿Tienes un vault del programa kos?">Do you have a vault of the kos program?</span> <a href="https://github.com/rendis/knowledge-os/blob/main/docs/migration.md" data-es="Tu agente lo migra con este prompt">Your agent migrates it with this prompt</a>.</p>
+        <span class="sr-only" role="status"></span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="assets/kos.svg" width="31" height="24" alt="">knowledge-os</a>
+    <a href="https://github.com/rendis/knowledge-os/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/rendis/knowledge-os">GitHub ↗</a>
+    <a href="https://rendis.github.io/agent-railguard/">Railguard ↗</a>
+  </footer>
+</body>
+</html>
