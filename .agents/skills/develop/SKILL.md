@@ -15,7 +15,7 @@ A work item without a case gets one first. Then, for each repository it changes:
 .agents/skills/develop/scripts/open.sh <case> <clone> <branch>
 ```
 
-It creates the worktree on that branch, continuing it if it exists, links the clone's `.env` files that Git ignores, and connects the checks of [Railguard](https://github.com/rendis/agent-railguard) when this folder uses it. If it says that nothing checks the commits, or that a language has no checks, tell the user. For a worktree opened another way, run `.railguard/bin/railguard connect`: it connects every one in `.work/`.
+It creates the worktree on that branch, continuing it if it exists, links the clone's `.env` files that Git ignores, and connects the checks of [Railguard](https://github.com/rendis/agent-railguard) when this folder uses it. If it says that nothing checks the commits, or that a language has no checks, tell the user. If it says that the remote has commits that this copy lacks, bring them in before you change anything: `git -C .work/<case>/<repo> merge --ff-only origin/<branch>`. When this copy also has its own, settle with the user how to join them. For a worktree opened another way, run `.railguard/bin/railguard connect`: it connects every one in `.work/`.
 
 The linked `.env` files are the user's: do not print or edit them. If the case needs another value, replace the link with a file of its own.
 
@@ -45,7 +45,8 @@ Resolve with the user what these show and their request did not already settle; 
 
 ```bash
 [ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect --off "$W"
-git -C '<clone>' worktree remove "$PWD/$W"
+git -C '<clone>' worktree remove "$PWD/$W" ||
+  [ ! -f .railguard/project.yaml ] || .railguard/bin/railguard connect "$W"   # it stays open: check its commits again
 rmdir '.work/<case>'                           # only when no worktree is left in it
 ```
 

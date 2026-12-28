@@ -96,7 +96,9 @@ for flag in skip-worktree assume-unchanged; do
 done
 printf '!private/\n' >"$d/cases/.gitignore"
 ok "refuses while another rule takes a private case out of the ignored" '! setup "$d" && grep -q "cases/.gitignore" "$box/out"'
-rm "$d/cases/.gitignore"
+printf '*\n!*/\n!*.md\n!.gitignore\n' >"$d/cases/.gitignore"; git -C "$d" add cases/.gitignore; git -C "$d" commit -qm rule
+ok "also when that rule lets only some of its files through" '! setup "$d" && grep -q "cases/.gitignore" "$box/out"'
+git -C "$d" rm -qf cases/.gitignore; git -C "$d" commit -qm "no rule"
 git -C "$d" add -f AGENTS.personal.md cases/private; git -C "$d" commit -qm leak
 ok "refuses while Git tracks what is personal or private" '! setup "$d" && grep -q "AGENTS.personal.md" "$box/out" && grep -q "cases/private/x/README.md" "$box/out" && grep -q "git rm --cached" "$box/out"'
 git -C "$d" rm -rq --cached AGENTS.personal.md cases/private; git -C "$d" commit -qm unleak
@@ -139,6 +141,17 @@ one="$box/one"; git clone -q --single-branch "$box/remote" "$one"
 ok "continues a branch that a clone of a single one does not fetch" 'open "a case" "$one" theirs && [ "$(git -C "$d/.work/a case/one" rev-parse HEAD)" = "$(git -C "$box/remote" rev-parse theirs)" ] && [ "$(git -C "$one" config branch.theirs.merge)" = refs/heads/theirs ]'
 close=$(sed -n '/^W=/,/^```/p' "$d/.agents/skills/develop/SKILL.md" | grep "^git -C" | grep -v "ls-files\|clone")
 ok "the steps to close work with spaces in the path" '[ -n "$close" ] && (cd "$d" && W=".work/a case/one" && eval "$close")'
+close=$(sed -n '/project.yaml .*--off/,/^```/p' "$d/.agents/skills/develop/SKILL.md" | grep -v '^```' | sed "s#<clone>#$one#; s#<case>#a case#")
+echo x >"$d/.work/a case/one/unsaved"; (cd "$d" && W=".work/a case/one" && eval "$close") >"$box/out" 2>&1
+ok "a close that Git refuses leaves the commits checked" '[ -f "$d/.work/a case/one/unsaved" ] && [ "$(asked | tail -1)" = "connect .work/a case/one" ]'
+rm "$d/.work/a case/one/unsaved"; (cd "$d" && W=".work/a case/one" && eval "$close") >"$box/out" 2>&1
+ok "and one that it accepts removes the worktree" '[ ! -e "$d/.work/a case" ] && [ "$(asked | tail -1)" = "connect --off .work/a case/one" ]'
+git clone -q -b theirs "$box/remote" "$box/hers"; echo h >"$box/hers/h"; commit "$box/hers" hers; git -C "$box/hers" push -q origin theirs
+ok "says that a branch lacks what another person pushed, and leaves it as it is" 'open k "$one" theirs && grep -q "1 commit.*lacks" "$box/out" && [ ! -e "$d/.work/k/one/h" ] && git -C "$d/.work/k/one" merge -q --ff-only origin/theirs && [ -e "$d/.work/k/one/h" ]'
+git -C "$one" worktree remove "$d/.work/k/one"
+ok "and nothing when it lacks nothing" 'open k "$one" theirs && ! grep -q lacks "$box/out"'
+git -C "$one" worktree remove "$d/.work/k/one"; git -C "$one" remote set-url origin "$box/away"
+ok "opens it without the remote, and says that it could not ask" 'open k "$one" theirs && grep -q "could not ask" "$box/out"'
 ok "refuses a case outside its folder" '! open ../x "$clone" b && ! open a/b "$clone" b'
 
 # The list against the code
@@ -161,6 +174,8 @@ ok "says which lines are older than the code" 'refresh && grep -qE "^changed +mo
 ok "and which repositories have no line, no clone or no answer" 'grep -qE "^not listed +other" "$box/out" && grep -qE "^no clone +absent" "$box/out" && grep -qE "^not fetched +lost:" "$box/out" && ! grep -q same "$box/out" && grep -q "^1 of 7 " "$box/out"'
 ok "looks only at the ones it is given, and changes no branch" 'refresh same && ! grep -q moved "$box/out" && [ "$(git -C "$m/moved" rev-parse HEAD)" = "$before" ] && [ "$(git -C "$m/renamed" show "$(reference "$m/renamed"):f")" = 2 ]'
 ok "says what it looked at" 'refresh && grep -q "clones directly in ~/map" "$box/out"'
+git clone -q "$box/up-moved" "$box/w-back"; git -C "$box/w-back" revert --no-edit HEAD >/dev/null; git -C "$box/w-back" push -q origin main
+ok "does not call current a line of before a change that was undone" 'refresh moved && grep -qE "^changed +moved:" "$box/out"'
 git -C "$m/moved" config diff.orderFile /nope
 ok "does not take an error of Git for a line that is up to date" 'refresh && grep -qE "^changed +moved:" "$box/out"'
 git clone -q --single-branch "$box/up-same" "$m/narrow"; s=$(git -C "$m/narrow" rev-parse HEAD); echo "- **narrow**: x |ref : old | seen: $s" >>"$d/REPOSITORIES.md"
@@ -169,9 +184,26 @@ git clone -q "$box/up-same" "$box/w-same"; git -C "$box/w-same" switch -q old; e
 ok "and notices when that branch moves" 'refresh narrow && grep -qE "^changed +narrow:" "$box/out"'
 git -C "$box/up-same" branch -qD old
 ok "and when it is gone" 'refresh narrow && grep -qE "^not fetched +narrow:.*old" "$box/out" && ! reference "$m/narrow" 2>/dev/null'
-echo "- **same**: again | ref: main | seen: 0" >>"$d/REPOSITORIES.md"; echo "- bare: x | seen: 0" >>"$d/REPOSITORIES.md"
-ok "takes neither of two lines for a repository, nor one it cannot read" 'refresh && grep -qE "^bad line +same: 2 lines" "$box/out" && grep -qE "^bad line +- bare" "$box/out" && ! reference "$m/same" 2>/dev/null'
-mkdir "$m/group"; git clone -q "$box/up-other" "$m/group/deep"; git clone -q "$box/up-other" "$box/elsewhere"; ln -s "$box/elsewhere" "$m/linked"
+git -C "$box/w-same" push -q origin old; new=$(git -C "$box/w-same" rev-parse HEAD); cp "$d/REPOSITORIES.md" "$box/list"
+for line in "* **narrow**: x | ref: old | seen: 0" "**narrow**: x | Ref: \`old\` | seen: 0" "+ narrow: x | REF: old | seen: 0"; do
+  echo "$line" >"$d/REPOSITORIES.md"
+  ok "reads the branch however the line is written: ${line%%:*}" '[ "$(reference "$m/narrow")" = "$new" ]'
+done
+for line in "- **narrow**: x | ref: old | ref: main | seen: 0" "$(printf -- "- **narrow**: x\n  | ref: old | seen: 0")"; do
+  echo "$line" >"$d/REPOSITORIES.md"
+  ok "refuses a line that it cannot tell how to read" '! reference "$m/narrow" >"$box/out" 2>&1'
+done
+{ sed 's/ref : old/ref: main/' "$box/list"; echo "- **main-of-same**: x | seen: 0"; } >"$d/REPOSITORIES.md"; git clone -q "$box/up-same" "$m/main-of-same"
+other=$(git -C "$box/up-same" rev-parse main); ln -s "$m/main-of-same" "$box/old-of-same"; mkdir "$box/two"; ln -s "$m/main-of-same" "$box/two/narrow"; sed -i.bak 's/ref: main/ref: old/' "$d/REPOSITORIES.md"
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  { [ "$(reference "$box/two/narrow")" = "$new" ] || echo wrong; } & { [ "$(reference "$m/main-of-same")" = "$other" ] || echo wrong; } &
+done >"$box/out" 2>&1; wait
+ok "gives each of two readers of one clone its own branch" '[ ! -s "$box/out" ]'
+rm -rf "$m/main-of-same"; cp "$box/list" "$d/REPOSITORIES.md"
+echo "- **same**: again | ref: main | seen: 0" >>"$d/REPOSITORIES.md"; echo "| bare | seen: 0" >>"$d/REPOSITORIES.md"
+ok "takes neither of two lines for a repository, nor one it cannot read" 'refresh && grep -qE "^bad line +same: 2 lines" "$box/out" && grep -qE "^bad line +[|] bare" "$box/out" && ! reference "$m/same" 2>/dev/null'
+ok "nor the default branch of one that may have that line" '! reference "$m/other" 2>/dev/null && refresh && ! grep -q "main-of-same" "$box/out"'
+sed -i.bak '/bare/d' "$d/REPOSITORIES.md"; mkdir "$m/group"; git clone -q "$box/up-other" "$m/group/deep"; git clone -q "$box/up-other" "$box/elsewhere"; ln -s "$box/elsewhere" "$m/linked"
 ok "names the clones it did not look at, and follows a link to one" 'refresh && grep -qE "^not looked at +group/deep" "$box/out" && grep -qE "^not listed +linked" "$box/out"'
 
 ok "takes Railguard out" 'setup "$d" --no-railguard && [ "$(asked)" = "remove --all --yes" ] && [ ! -e "$d/.railguard" ]'

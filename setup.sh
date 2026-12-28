@@ -234,7 +234,7 @@ $shared"
   while IFS= read -r name; do
     [ -z "$name" ] || grep -qxF -- "$name" "$folder/.gitignore" || printf '%s\n' "$name" >>"$folder/.gitignore"
   done <"$template/.gitignore"
-  for name in AGENTS.personal.md cases/private/any .work/any; do
+  for name in AGENTS.personal.md cases/private/ .work/; do
     git -C "$folder" check-ignore -q "$name" || fail "Git would share $name, which is only yours, because of a rule that starts with !. Take it out:
 $(cd "$folder" && grep -Hn '^!' .gitignore cases/.gitignore 2>/dev/null)"
   done

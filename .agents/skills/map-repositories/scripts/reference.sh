@@ -10,18 +10,29 @@ set -euo pipefail
 [ $# = 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 domain=$(git -C "$(cd -P "$(dirname "$0")" && pwd)" rev-parse --show-toplevel)
 clone=$(cd "$1" && pwd)
+ref=""
 name=$(basename "$clone")
 fail() { echo "reference: $name: $2" >&2; exit "$1"; }
 [ -e "$clone/.git" ] || fail 2 "$clone is not the root of a clone"
 
-line=$(NAME="- **$name**" awk 'index($0, ENVIRON["NAME"]) == 1' "$domain/REPOSITORIES.md")
-case "$line" in *$'\n'*) fail 3 "$(printf '%s\n' "$line" | wc -l | tr -d ' ') lines in REPOSITORIES.md. Leave one" ;; esac
-ref=$(printf '%s\n' "$line" | sed -n 's/.*|[[:space:]]*ref[[:space:]]*:[[:space:]]*\([^[:space:]|]*\).*/=\1/p')
-[ "$ref" != "=" ] || fail 3 "its ref: names no branch"
-ref=${ref#=}
-
-if ! error=$(git -C "$clone" fetch -q origin "${ref:+refs/heads/}${ref:-HEAD}" 2>&1); then
-  disk=$(git -C "$clone" log -1 --format=%cs "refs/remotes/origin/${ref:-HEAD}" 2>/dev/null) || disk="an unknown date"
-  fail 1 "could not fetch ${ref:-its default branch}: ${error%%$'\n'*}. What is on disk is from $disk"
+. "$(dirname "$0")/list.sh"
+line=$(entry "$name") || fail 3 "$line"
+branch=HEAD
+if grep -qiE '\|[[:space:]]*ref[[:space:]]*:' <<<"$line"; then
+  ref=$(field ref "$line") || fail 3 "its line needs one branch in ref:"
+  branch="refs/heads/$ref"
 fi
-git -C "$clone" rev-parse --verify -q 'FETCH_HEAD^{commit}'
+
+# Nothing here goes through FETCH_HEAD, which whoever uses the clone at the same time overwrites.
+ask() {
+  answer=$(git -C "$clone" ls-remote origin "$branch" 2>&1) || return 1
+  commit=$(BRANCH="$branch" awk '$2 == ENVIRON["BRANCH"] { print $1 }' <<<"$answer")
+  [ -n "$commit" ] || { answer="the remote does not have it"; return 1; }
+  git -C "$clone" cat-file -e "$commit^{commit}" 2>/dev/null ||
+    answer=$(git -C "$clone" fetch -q --no-tags --no-write-fetch-head --refmap= origin "$branch" 2>&1)
+}
+if ! ask; then
+  disk=$(git -C "$clone" log -1 --format=%cs "refs/remotes/origin/${ref:-HEAD}" 2>/dev/null) || disk="an unknown date"
+  fail 1 "could not fetch ${ref:-its default branch}: ${answer%%$'\n'*}. What is on disk is from $disk"
+fi
+git -C "$clone" rev-parse --verify -q "$commit^{commit}" || fail 1 "$commit is not in the clone"
