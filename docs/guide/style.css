@@ -178,7 +178,8 @@ header .wrap { height: var(--header) }
 .why-text, .why-proof { display: grid; grid-template-columns: 35fr 59fr; gap: 6% }
 .why-text p, .why-proof p { color: #343d4b }
 .why-text p { font-size: clamp(1rem, 1.25vw, 1.18rem) }
-.why-text .callout { margin-top: 1.1rem; padding: .7em 1em; border-left: 4px solid var(--accent); background: #dff0df; color: var(--ink); font-weight: 650 }
+.callout { padding: .7em 1em; border-left: 4px solid var(--accent); background: #dff0df }
+.why-text .callout { margin-top: 1.1rem; color: var(--ink); font-weight: 650 }
 .why-proof { grid-template-columns: 59fr 35fr; margin-top: clamp(30px, 3.4vw, 52px) }
 .why-proof table { width: 100%; border-collapse: collapse; align-self: start; text-align: left }
 .why-proof :is(th, td) { padding: .85em 1.1em .85em 0; vertical-align: top; font-weight: 400; border-bottom: 1px solid #d8cdb9; color: #4c5566 }
@@ -196,6 +197,8 @@ header .wrap { height: var(--header) }
 #skills h2 { font-size: clamp(34px, 3.5vw, 56px) }
 #skills p { color: #343d4b }
 #skills > p { margin-top: 1rem; max-width: 46em }
+#skills .callout { margin-top: 2.6rem; padding: 1em 1.2em }
+#skills .callout p + p { margin-top: .3em }
 #skills dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 28px 40px; margin-top: 2.2rem }
 #skills dl div { border-top: 3px solid var(--ink); padding-top: 1rem }
 #skills dt { font: 650 1.02rem var(--mono); color: var(--ink) }
