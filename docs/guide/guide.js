@@ -7,6 +7,7 @@ if (spanish) {
   document.querySelectorAll("[data-es]").forEach(element => {
     element.textContent = element.dataset.es
   })
+  document.querySelectorAll('a[href="https://rendis.github.io/agent-railguard/"]').forEach(link => { link.search = "lang=es" })
   document.querySelector('meta[name="description"]').content = document.querySelector(".hero p").textContent
 }
 
