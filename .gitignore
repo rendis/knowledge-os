@@ -1,19 +1,12 @@
+# Code of open cases: each folder is a worktree of another repository.
+/.work/
+
+# Cases that are not for the team yet.
+/cases/private/
+
+# How each person likes to work.
+/AGENTS.personal.md
+
+.env
+.env.*
 .DS_Store
-.obsidian/workspace.json
-.obsidian/workspace-mobile.json
-/.investigations/
-/.investigations-private/
-/.operations/
-/.knowledge-os-config.yaml
-/.knowledge-os-config.yaml.lock
-/.knowledge-os-config.*.tmp
-.knowledge-os.lock.yaml
-/output/
-.atl/
-dist/
-evals/bootstrap/results/
-__pycache__/
-*.pyc
-.venv/
-.python-version
-.ruff_cache/
