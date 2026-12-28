@@ -1,6 +1,9 @@
 # Code of open cases: each folder is a worktree of another repository.
 /.work/
 
+# Cases that are not for the team yet.
+/cases/private/
+
 # How each person likes to work.
 /AGENTS.personal.md
 

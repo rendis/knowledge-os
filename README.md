@@ -10,14 +10,14 @@ It is plain text and Git, with a script that creates and updates the folders.
 ├── AGENTS.personal.md     how you like to work and where your clones are: only yours, ignored by Git
 ├── REPOSITORIES.md        the repositories of the domain and how they connect, the same for everyone
 ├── notes/                 what is known: facts with their date and source
-├── cases/                 one folder per investigation, from cases/_template.md
-├── .agents/skills/        develop, inspect-database and the domain's own
+├── cases/                 one folder per investigation, from cases/_template.md; Git ignores cases/private/
+├── .agents/skills/        develop, inspect-database, map-repositories and the domain's own
 ├── .claude/skills/        links to those skills, for Claude Code
 ├── .railguard/            the rules for the code, if you integrate Railguard
 └── .work/                 code of open cases, ignored by this repository
 ```
 
-Keep one folder per domain. Domains that do not share systems should not share a folder: each stays small and specialized.
+Keep one folder per domain. Domains that do not share systems should not share a folder: each stays small and specialized. When a question reaches another one, the agent reads it in its folder, which each person names in `AGENTS.personal.md` (`Other domains: orders in ~/domains/orders`).
 
 ## Create or update a domain
 
@@ -29,10 +29,10 @@ curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh |
 
 It asks in which folder you keep your clones and whether to check the code with [Railguard](#check-the-code-with-railguard), and says what it created and what is left:
 
-1. Fill in what is between `<` and `>`: the domain and its live sources in `AGENTS.md`, and its repositories in `REPOSITORIES.md`. Ask your agent to fill in that list from your clones: it reads them once, so that later it knows which ones to open.
+1. Fill in what is between `<` and `>`: the domain and its live sources in `AGENTS.md`, and its repositories in `REPOSITORIES.md`. Ask your agent to fill in that list from your clones, so that later it knows which ones to open.
 2. Commit, and open Claude Code, Codex or another agent that reads `AGENTS.md` there.
 
-**An update** replaces only the common files: the framework block of `AGENTS.md`, `cases/_template.md` and the skills `develop` and `inspect-database`. It stops if one of them has changes you have not committed, and commits nothing: review it with `git diff`.
+**An update** replaces only the common files: the framework block of `AGENTS.md`, `cases/_template.md` and the skills `develop`, `inspect-database` and `map-repositories`. It stops if one of them has changes you have not committed or files that Git ignores, and if Git tracks your personal file or a private case. It commits nothing: review it with `git diff`.
 
 **An agent, or a script,** answers with options instead of keys. After `--` go the ones of `railguard init --repositories`:
 
@@ -94,7 +94,9 @@ You connect nothing by hand: the cases already open are connected then, and the 
 | Say | What happens |
 |---|---|
 | "Why did yesterday's load fail?" | It answers from the notes, the cases, the code and the live sources, and says what is demonstrated and what is inferred |
-| "Who consumes this topic?" | It searches `REPOSITORIES.md`, opens only the repositories it names and confirms in their code |
+| "Who consumes this topic?" | It searches `REPOSITORIES.md` and confirms in the code. To name them all, it first checks which lines are missing or old, and searches every clone too |
+| "Refresh the list of repositories" | It reads again only the ones whose code changed after their line |
+| "Where is this service deployed?" | It answers from its line in `REPOSITORIES.md`, with the date, and asks the platform when the line is old or you want the current version |
 | "Investigate ABC-123" | It opens a case, looks for similar ones and records each finding with its evidence |
 | "Resume ABC-123" | It continues from the case's summary, also in another session or with another agent |
 | "Fix it" | It opens the repository's worktree in `.work/`, under that repository's own rules |
@@ -102,15 +104,34 @@ You connect nothing by hand: the cases already open are connected then, and the 
 
 ## Extend it
 
-- **A skill of the domain**, such as reading the logs of its platform: add it in `.agents/skills/<name>/` and link it with `ln -s ../../.agents/skills/<name> .claude/skills/<name>`. It is worth adding when it teaches something the model cannot know.
-- **An MCP server:** configure it in your agent and name it under the live sources of `AGENTS.md`.
-- **A rule:** `AGENTS.md` is read in every session, so keep your part short. What is needed only sometimes belongs in a skill or a note.
+An update never touches what you add:
+
+| You have | It goes in | The agent loads it |
+|---|---|---|
+| A rule on a subject that the `Rules` table of `AGENTS.md` already covers | The file that its row names. The table does not change | When the task matches the row |
+| A rule on a new subject, such as a flow or an operation | A note with its steps, or a skill if it has scripts, and one row that names it | The row always, the steps when the task matches |
+| Something about one repository | A note named in its line of `REPOSITORIES.md` | When it works with that repository |
+| A tool, such as an MCP server | Your agent's configuration, and its name under the live sources of `AGENTS.md` | When a rule or a question needs it |
+| A way of working that is only yours | `AGENTS.personal.md` | Always, only for you |
+
+The table holds one row for each subject, never the steps, and at most 15 rows, so it does not grow with every rule:
+
+```markdown
+| When | Do |
+|---|---|
+| Creating or changing a story in the tracker | Follow `notes/Operations/Stories.md` |
+| Changing the refunds flow (`refunds-api`, `refunds-worker`, topic `refund-created`) | Follow `notes/Flows/Refunds.md` before editing |
+```
+
+If the company now asks for a call to an MCP server before every story, that goes in `Stories.md`. Tell the agent the rule, and it saves it where it belongs.
+
+A row guides the agent; it does not force it. If breaking the rule must be impossible, also enforce it where it happens: in the tracker, in CI or in a hook. A skill goes in `.agents/skills/<name>/`, linked with `ln -s ../../.agents/skills/<name> .claude/skills/<name>`, and is worth adding when it teaches something the model cannot know.
 
 Before you share a domain that existed before that check, scan its whole history: `betterleaks git . --redact`.
 
 ## The `kos` command
 
-Up to `v0.22.50` this repository shipped a program. It was removed because, in blind comparisons on real cases, a folder like this one was as accurate and used fewer tokens. The last version is in the tag [`v0.22.50`](https://github.com/rendis/knowledge-os/tree/v0.22.50).
+Up to `v0.22.50` this repository shipped a program. It was removed because, in our own comparisons, it did not make the answers better than a folder of plain text, which costs less to maintain. The last version is in the tag [`v0.22.50`](https://github.com/rendis/knowledge-os/tree/v0.22.50).
 
 ## License
 

@@ -23,9 +23,9 @@ The linked `.env` files are the user's: do not print or edit them. If the case n
 
 1. Read the repository's own `AGENTS.md` or equivalent, and those closer to the files you will change: this session did not load them. They govern its code.
 2. Name the target in every Git command: `git -C .work/<case>/<repo> …`. Code is committed there, notes and cases here.
-3. For a change in behavior, write the test first and see it fail. Run the repository's own checks from its worktree, fix what they report, and never skip or loosen a hook.
+3. For a change in behavior, even of one value, write the test first and see it fail: it is part of the request, also when the repository has no tests yet. Run the repository's own checks from its worktree, fix what they report, and never skip or loosen a hook.
 4. Record in the case what the work teaches: a requirement that was wrong, a decision, a fact about the system, how each requirement was verified. Progress stays in the commits.
-5. Before you name a branch or open a pull request, read the team's rules for it: the note that `AGENTS.md` points to, and the one that the repository's line of `REPOSITORIES.md` names. If there are none, follow the repository's recent history.
+5. Before you name a branch or open a pull request, read the team's rules for it: the ones in the `Rules` table of `AGENTS.md`, and the note that the repository's line of `REPOSITORIES.md` names. If there are none, follow the repository's recent history.
 
 In this folder, never run `git clean` with a double `-f`: it deletes `.work/` with its uncommitted code.
 

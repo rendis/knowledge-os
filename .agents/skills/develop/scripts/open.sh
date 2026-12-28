@@ -3,9 +3,10 @@
 #
 #   open.sh <case> <clone> <branch>
 #
-# A branch that exists, here or in the remote, is continued. A new one starts at the remote's default branch.
+# A branch that exists, here or in the remote, is continued. A new one starts at the remote's default branch, or
+# at the one that `ref:` names in the repository's line of REPOSITORIES.md.
 set -euo pipefail
-[ $# = 3 ] && [ -n "$1" ] && [ -n "$3" ] || { sed -n '2,6s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# = 3 ] && [ -n "$1" ] && [ -n "$3" ] || { sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 domain=$(git -C "$(cd -P "$(dirname "$0")" && pwd)" rev-parse --show-toplevel)
 clone=$(git -C "$2" rev-parse --show-toplevel)
 branch=$3
@@ -21,8 +22,10 @@ if git -C "$clone" show-ref -q --verify "refs/heads/$branch"; then
 elif git -C "$clone" show-ref -q --verify "refs/remotes/origin/$branch"; then
   git -C "$clone" worktree add -q --track -b "$branch" "$target" "origin/$branch"
 else
-  git -C "$clone" show-ref -q --verify refs/remotes/origin/HEAD || git -C "$clone" remote set-head origin --auto >/dev/null
-  git -C "$clone" worktree add -q --no-track -b "$branch" "$target" origin/HEAD
+  ref=$(grep -F -- "- **$(basename "$clone")**" "$domain/REPOSITORIES.md" 2>/dev/null | sed -n 's/.*| ref: *\([^ |]*\).*/\1/p' | head -1) || true
+  # A clone keeps the default branch it was made with until it is asked again.
+  [ -n "$ref" ] || git -C "$clone" remote set-head origin --auto >/dev/null
+  git -C "$clone" worktree add -q --no-track -b "$branch" "$target" "origin/${ref:-HEAD}"
 fi
 echo "opened ${target#"$domain"/} on $branch"
 # What Git ignores does not come along. The clone's .env files are linked, so that no secret is copied.

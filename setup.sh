@@ -126,7 +126,7 @@ need_railguard() {
 # --- The whole run is a function, so that a download cut short runs nothing.
 
 main() {
-  local arg skill question start end skills template update has new given name
+  local arg skill question start end skills template update has new given name hidden shared
   style
   folder="" clones="" choice="" given="" options=()
   while [ $# -gt 0 ]; do
@@ -184,6 +184,13 @@ main() {
     [ -z "$(git -C "$folder" status --porcelain --untracked-files=all -- "${common[@]}")" ] ||
       fail "commit or discard your changes to the common files first, so that Git can show and undo what the update does:
 $(git -C "$folder" status --short --untracked-files=all -- "${common[@]}")"
+    # Git would neither show nor undo these two.
+    hidden=$(for skill in $skills; do git -C "$folder" ls-files --others --ignored --exclude-standard -- ".agents/skills/$skill"; done | grep -v '\(^\|/\)\.DS_Store$') || true
+    [ -z "$hidden" ] || fail "the update would delete these files, which Git ignores. Move them out of the common skills first:
+$hidden"
+    shared=$(git -C "$folder" ls-files -- AGENTS.personal.md cases/private)
+    [ -z "$shared" ] || fail "Git tracks files that are only yours, so whoever has this folder sees them. Take them out with git rm --cached, and commit. The history keeps them:
+$shared"
     update=1
   fi
   section "Domain" "$(short "$folder")  $d$(if [ -n "$update" ]; then echo "update"; else echo "new"; fi)$x"
