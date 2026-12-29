@@ -48,7 +48,7 @@ Rules:
 4. Tell me what is left for me. If I ask you to publish it, use a new branch of the vault's repository that replaces the previous content, never `main` directly.
 ```
 
-To check the code with [Railguard](../README.md#check-the-code-with-railguard), run `setup.sh` again on the new domain with `--railguard`.
+To check the code with [Railguard](railguard.md), run `setup.sh` again on the new domain with `--railguard`.
 
 ## Update your copy
 

@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 158" width="960" height="158" role="img" aria-labelledby="title">
+  <title id="title">knowledge-os workflow · Create → Map → Ask → Investigate → Fix → Keep</title>
+  <style>
+    text { fill: #fff5e5; font: bold 19px system-ui, sans-serif; text-anchor: middle }
+    .light { opacity: 0 }
+    @media (max-width: 560px) { text { font-size: 25px } }
+    @media (prefers-reduced-motion: no-preference) {
+      .ride { animation: ride 15s ease-in-out infinite }
+      rect.ride { animation: ride 15s ease-in-out infinite, clear 15s ease-in-out infinite }
+      .light { animation: light 15s ease-in-out infinite }
+    }
+    @keyframes ride {
+      0% { transform: translateX(-140px) }
+      6%, 15% { transform: translateX(0) }
+      21%, 30% { transform: translateX(160px) }
+      36%, 45% { transform: translateX(320px) }
+      51%, 60% { transform: translateX(480px) }
+      66%, 75% { transform: translateX(640px) }
+      81%, 90% { transform: translateX(800px) }
+      96%, 100% { transform: translateX(945px) }
+    }
+    @keyframes clear {
+      0%, 90% { opacity: 1 }
+      98%, 100% { opacity: 0 }
+    }
+    @keyframes light {
+      0%, 21%, 100% { opacity: 0 }
+      6%, 15% { opacity: 1 }
+    }
+  </style>
+  <defs>
+    <clipPath id="frame"><rect width="960" height="158" rx="10"/></clipPath>
+    <pattern id="ripples" width="240" height="88" patternUnits="userSpaceOnUse" patternTransform="translate(0 56)">
+      <g transform="scale(2)" opacity=".6"><path stroke="#2d587b" d="M6 5h16m30 6h22m24-7h12M20 17h9m56 4h20M2 27h13m32 2h26m-8-13h5M88 33h18M24 37h17m30 3h10"/><path stroke="#4d7f9f" d="M12 9h7m60 6h6M40 23h9m52 4h6M30 32h5m32 3h8"/></g>
+    </pattern>
+    <clipPath id="route"><rect x="80" y="82" width="800" height="4"/></clipPath>
+    <g id="station">
+      <rect x="-26" y="-26" width="52" height="52" rx="9" fill="#1c3552" stroke="#88a3be" stroke-width="2"/>
+    </g>
+    <g id="halo" fill="none" stroke="#47d9a7">
+      <rect x="-28" y="-28" width="56" height="56" rx="10" stroke-width="8" opacity=".35"/>
+      <rect x="-26" y="-26" width="52" height="52" rx="9" stroke-width="3"/>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="960" height="158" fill="#12243e"/>
+    <svg width="960" height="56" y="1" viewBox="0 0 360 33" preserveAspectRatio="none" shape-rendering="crispEdges"><path fill="#2f5476" d="M0 28 30 25 62 19 90 21 118 15 146 7 158 1h14l12 6 30 9 26 8 34-6 30 5 26 1 30 4V33H0z"/><path fill="#79a5bc" d="M140 10 158 1h14l12 6 10 4-9-1 3 4-10-5 1 5-8-6-6 7V9l-10 6 3-6z"/><path fill="#1c3c5b" d="M0 30 40 26 72 28 112 21 150 24 196 18 236 24 280 21 322 27 360 30V33H0z"/><path fill="#0f2a3f" d="M0 31h14v-2h8v-2h5v2h9v2h40v-2h6v-3h4v-2h3v3h5v3h8v1h52v-2h9v-3h4v3h8v2h61v-3h6v-3h4v3h6v3h50v-2h9v-2h6v2h11v2h32v2H0z"/></svg>
+    <rect y="55" width="960" height="103" fill="#0f2a43"/>
+    <rect y="55" width="960" height="103" fill="url(#ripples)"/>
+  </g>
+  <g clip-path="url(#route)">
+    <path stroke="#90a9c2" stroke-width="3" stroke-dasharray="6 6" d="M80 84H880"/>
+    <rect class="ride" x="-920" y="82" width="1000" height="4" fill="#47d9a7"/>
+  </g>
+  <g transform="translate(80 84)">
+    <use href="#station"/>
+    <use class="light" href="#halo" style="animation-delay:0s"/>
+    <svg x="-19" y="-19" width="38" height="38" viewBox="0 0 24 24" shape-rendering="crispEdges">
+      <path fill="#e17622" d="M1 5h9v2h12v13H1z"/>
+      <path fill="#fff4db" d="M5 3h13v12H5z"/>
+      <path fill="#719cc5" d="M7 5h9v2H7zm0 3h6v2H7z"/>
+      <path fill="#ffcb58" d="M2 11h21v3h-1v3h-1v3H1v-5h1z"/>
+      <path fill="#fff0a0" d="M2 11h21v2H2z"/>
+    </svg>
+    <text y="53">Create</text>
+  </g>
+  <g transform="translate(240 84)">
+    <use href="#station"/>
+    <use class="light" href="#halo" style="animation-delay:2.25s"/>
+    <svg x="-19" y="-19" width="38" height="38" viewBox="0 0 24 24" shape-rendering="crispEdges">
+      <path fill="#fff4db" d="M2 4h6v2h8V4h6v16h-6v-2H8v2H2z"/>
+      <path fill="#d9c7a0" d="M8 6h2v12H8zm8-2h-2v14h2z"/>
+      <path fill="#5586b1" d="M6 9h11v2H6zm9 2h2v4h-2z"/>
+      <path fill="#ff7049" d="M4 7h4v5H4zm10 7h5v4h-5z"/>
+      <path fill="#128764" d="M15 7h5v5h-5z"/>
+    </svg>
+    <text y="53">Map</text>
+  </g>
+  <g transform="translate(400 84)">
+    <use href="#station"/>
+    <use class="light" href="#halo" style="animation-delay:4.5s"/>
+    <svg x="-19" y="-19" width="38" height="38" viewBox="0 0 24 24" shape-rendering="crispEdges">
+      <path fill="#c5e1f1" d="M3 3h18v2h1v11h-1v2h-9v2h-2v2H7v-4H3v-2H2V5h1z"/>
+      <path fill="#162841" d="M9 6h6v2h1v3h-2v1h-1v2h-2v-3h1v-1h1V8H10v2H8V7h1zm2 9h2v2h-2z"/>
+    </svg>
+    <text y="53">Ask</text>
+  </g>
+  <g transform="translate(560 84)">
+    <use href="#station"/>
+    <use class="light" href="#halo" style="animation-delay:6.75s"/>
+    <svg x="-19" y="-19" width="38" height="38" viewBox="0 0 24 24" shape-rendering="crispEdges">
+      <path fill="#ffcb58" d="M6 1h7v2h3v3h2v7h-2v2h1l6 6v2h-3l-5-6v-1h-2v1H6v-2H3v-3H1V6h2V3h3z"/>
+      <path fill="#d4effa" d="M7 4h5v2h3v7h-3v2H7v-2H4V6h3z"/>
+      <path fill="#fff" d="M7 6h3v2H8v2H6V7h1z"/>
+    </svg>
+    <text y="53">Investigate</text>
+  </g>
+  <g transform="translate(720 84)">
+    <use href="#station"/>
+    <use class="light" href="#halo" style="animation-delay:9s"/>
+    <svg x="-19" y="-19" width="38" height="38" viewBox="0 0 24 24" shape-rendering="crispEdges">
+      <path fill="#c5e1f1" d="M14 2h5l-5 5 3 3 5-5v6h-2v2h-6l-9 9H2v-4l9-9V5z"/>
+      <path fill="#5586b1" d="m4 18 8-8 2 2-8 8H4z"/>
+    </svg>
+    <text y="53">Fix</text>
+  </g>
+  <g transform="translate(880 84)">
+    <use href="#station"/>
+    <use class="light" href="#halo" style="animation-delay:11.25s"/>
+    <svg x="-19" y="-19" width="38" height="38" viewBox="0 0 24 24" shape-rendering="crispEdges">
+      <path fill="#7a4526" d="M1 2h22v20H1z"/>
+      <path fill="#3a2113" d="M3 4h18v7H3zm0 9h18v7H3z"/>
+      <path fill="#fff4db" d="M4 6h4v5H4zm5-1h2v6H9zm7 9h4v6h-4z"/>
+      <path fill="#47d9a7" d="M12 6h3v5h-3zm-8 9h3v5H4z"/>
+      <path fill="#ff7049" d="M17 5h3v6h-3zm-9 9h3v6H8z"/>
+      <path fill="#ffcb58" d="M12 15h3v5h-3z"/>
+    </svg>
+    <text y="53">Keep</text>
+  </g>
+  <g class="ride">
+    <svg x="39" y="6" width="82" height="48" viewBox="0 0 62 36" shape-rendering="crispEdges">
+      <path fill="#122036" d="M0 20h6v-2h4v-8h4V7h20v3h4v8h8V4h3V1h10v3h3v13h-3v3h3v5h-3v4h-4v4h-5v3H12v-3H7v-4H3v-4H0z"/>
+      <path fill="#fff3d7" d="M15 9h18v5H15zm-3 6h12v5H12zm13 0h12v5H25z"/>
+      <path fill="#ff7049" d="M22 9h3v5h-3zm-5 6h2v5h-2zm13 0h2v5h-2z"/>
+      <path fill="#c9a77c" d="M31 10h2v3h-2zm-9 6h2v3h-2zm13 0h2v3h-2z"/>
+      <path fill="#a9683a" d="M2 21h55v3h-3v4h-4v4h-4v2H13v-2H8v-4H4v-3H2z"/>
+      <path fill="#7a4526" d="M5 26h48v2h-4v4h-4v2H13v-2H8v-4H5z"/>
+      <path fill="#a9683a" d="M47 3h9v2h-7v16h-2z"/>
+      <path fill="#ff9d3b" d="M52 7h8v9h-8z"/>
+      <path fill="#ffe88a" d="M54 9h4v5h-4z"/>
+    </svg>
+  </g>
+</svg>
