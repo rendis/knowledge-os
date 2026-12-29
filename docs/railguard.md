@@ -13,4 +13,4 @@ You connect nothing by hand: the cases already open are connected then, and the 
 - **Keep your clones outside the domain.** Railguard checks every repository below it, so `setup.sh` stops and names a clone that is there and not in `.work/`.
 - **A repository with its own Railguard** uses its own rules, coverage included. Nothing has to be repeated here.
 - **It blocks every commit in `.work/`** while those rules have changes that are not committed or, when the domain has a remote, are not in its main branch.
-- **It needs** Railguard 0.4.0 and Git 2.54, or later. `railguard update` in the domain updates it.
+- **It needs** Railguard 0.4.0 and Git 2.54, or later. `railguard update --yes` in the domain updates it.
