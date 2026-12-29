@@ -13,7 +13,7 @@ if (spanish) {
 
 const copies = document.querySelectorAll(".copy")
 const statusMessage = document.querySelector('[role="status"]')
-if (spanish) copies.forEach(copy => { copy.ariaLabel = "Copiar comando" })
+if (spanish) copies.forEach(copy => { copy.ariaLabel = "Copiar" })
 
 for (const copy of copies) {
   let timeout
@@ -24,7 +24,7 @@ for (const copy of copies) {
       copy.classList.add("copied")
       statusMessage.textContent = spanish ? "Copiado" : "Copied"
     } catch {
-      statusMessage.textContent = spanish ? "Copia el comando manualmente." : "Copy the command manually."
+      statusMessage.textContent = spanish ? "Cópialo a mano." : "Copy it by hand."
       statusMessage.classList.remove("sr-only")
     }
     timeout = setTimeout(() => {
