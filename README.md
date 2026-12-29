@@ -66,7 +66,24 @@ You do not have to edit it. Tell the agent "from now on…", and it offers to sa
 
 ## Create or update a domain
 
-The same command does both:
+### Ask your agent
+
+Paste this into your agent. It asks you a few questions, creates the folder and fills it in from your clones.
+
+```text
+Create a knowledge-os folder for one of my team's domains: https://github.com/rendis/knowledge-os
+
+1. Read its README. Then ask me where the folder goes, what the domain covers, in which folder I keep my clones and which of them belong to it, where its live data is (tracker, logs, databases), in which language we write the cases, and whether to check the code with Railguard, for which languages and agents.
+2. Create it with my answers: `curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh | bash -s -- <folder> --clones <clones>`, followed by `--no-railguard` or by `--railguard -- <languages> --harness <agents>`.
+3. Open the new folder and follow its AGENTS.md. Fill in the domain and its live sources with what I tell you, and REPOSITORIES.md from the clones of this domain. If you do not know something, ask me or leave it marked: do not invent it.
+4. Show me what you created and what is missing. Do not commit until I say so.
+```
+
+To update one later: "Update this domain with knowledge-os' `setup.sh`, and show me what changed". If you have a vault of the earlier `kos` program, use the prompts in [the migration guide](docs/migration.md).
+
+### Or do it yourself
+
+The same command creates a folder and updates it:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh | bash -s -- ~/domains/payments

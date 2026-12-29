@@ -82,7 +82,6 @@ pre em { color: #95ceff; font-style: normal }
 .route dl div::before { content:""; background: #ff8b45; width: 13px; height: 13px; position: absolute; top: -8px }
 dt { font: 1.26rem var(--pixel); color: #7fe0b8 }
 dd { margin-top: .7em; color: #d5dfeb }
-#quickstart { align-items: start }
 #repositories { border-bottom: 1px solid #b6ac9b }
 .split p + p { margin-top: 1rem; color: #384152 }
 .split p a { text-decoration: underline }
@@ -193,6 +192,14 @@ header .wrap { height: var(--header) }
 .why-proof h3 { margin: 1.5rem 0 .4rem; font: 1.35rem var(--pixel) }
 
 #folder { border-bottom: 1px solid #b6ac9b }
+#quickstart { padding-block: clamp(48px, 5.5vw, 88px) }
+#quickstart h2 { font-size: clamp(34px, 3.5vw, 56px) }
+#quickstart h3 { margin: 0 0 .8rem; font: 1.5rem var(--pixel) }
+#quickstart p { color: #384152 }
+#quickstart .split { align-items: start; padding-block: 2.4rem 0 }
+#quickstart .split + .split { margin-top: 2.6rem; padding-top: 2.2rem; border-top: 1px solid #d8cdb9 }
+.command.prompt { align-items: start; border-left: 5px solid var(--accent) }
+.command.prompt pre { font-size: .9rem; line-height: 1.55 }
 #skills { padding-block: clamp(48px, 5.5vw, 88px) }
 #skills h2 { font-size: clamp(34px, 3.5vw, 56px) }
 #skills p { color: #343d4b }

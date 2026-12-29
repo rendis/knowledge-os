@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#fff4e2">
   <link rel="icon" href="assets/kos.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist-pixel-square.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script src="guide.js" defer></script>
+  <link rel="stylesheet" href="style.css?setup">
+  <script src="guide.js?setup" defer></script>
 </head>
 <body id="top">
   <a class="skip" href="#main" data-es="Ir al contenido">Skip to content</a>
@@ -360,20 +360,42 @@ of ~/domains/payments</em>
       </div>
     </section>
 
-    <section class="wrap split" id="quickstart" aria-labelledby="setup-title">
-      <div>
-        <h2 id="setup-title" data-es="Crea tu primer dominio">Create your first domain</h2>
-        <p data-es="El mismo comando crea la carpeta y, más adelante, la actualiza. No hace ningún commit: revisas el resultado con git diff.">The same command creates the folder and later updates it. It commits nothing: review the result with git diff.</p>
-        <p data-es="Después abre tu agente en ella y pídele que liste tus repositorios.">Then open your agent there and ask it to list your repositories.</p>
-      </div>
-      <div>
-        <div class="command">
-          <pre><code>curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh | bash -s -- <span>~/domains/payments</span></code></pre>
-          <button class="copy" aria-label="Copy command"></button>
+    <section class="wrap" id="quickstart" aria-labelledby="setup-title">
+      <h2 id="setup-title" data-es="Crea tu primer dominio">Create your first domain</h2>
+      <div class="split">
+        <div>
+          <h3 data-es="Pídeselo a tu agente">Ask your agent</h3>
+          <p data-es="Pega esto en tu agente. Te hace unas pocas preguntas, crea la carpeta y la llena con lo que ve en tus clones.">Paste this into your agent. It asks you a few questions, creates the folder and fills it in from your clones.</p>
+          <p><span data-es="¿Tienes un vault del programa kos?">Do you have a vault of the kos program?</span> <a href="https://github.com/rendis/knowledge-os/blob/main/docs/migration.md" data-es="Migra con este otro prompt">Migrate it with this other prompt</a>.</p>
         </div>
-        <p class="hint"><span data-es="Sin preguntas, para un script o un agente:">Without questions, for a script or an agent:</span> <a href="https://github.com/rendis/knowledge-os#create-or-update-a-domain" data-es="las opciones">the options</a>.</p>
-        <p class="hint"><span data-es="¿Tienes un vault del programa kos?">Do you have a vault of the kos program?</span> <a href="https://github.com/rendis/knowledge-os/blob/main/docs/migration.md" data-es="Tu agente lo migra con este prompt">Your agent migrates it with this prompt</a>.</p>
-        <span class="sr-only" role="status"></span>
+        <div class="command prompt">
+          <pre><code data-es="Crea una carpeta de knowledge-os para uno de los dominios de mi equipo: https://github.com/rendis/knowledge-os
+
+1. Lee su README. Después pregúntame dónde va la carpeta, qué abarca el dominio, en qué carpeta tengo mis clones y cuáles son de este dominio, dónde están sus datos vivos (tickets, logs, bases de datos), en qué idioma escribimos los casos, y si quiero revisar el código con Railguard, para qué lenguajes y agentes.
+2. Créala con mis respuestas: `curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh | bash -s -- &lt;carpeta&gt; --clones &lt;clones&gt;`, seguido de `--no-railguard` o de `--railguard -- &lt;lenguajes&gt; --harness &lt;agentes&gt;`.
+3. Abre la carpeta nueva y sigue su AGENTS.md. Completa el dominio y sus fuentes vivas con lo que te diga, y REPOSITORIES.md a partir de los clones de este dominio. Si no sabes algo, pregúntame o déjalo marcado: no lo inventes.
+4. Muéstrame qué creaste y qué falta. No hagas commit hasta que te lo diga.">Create a knowledge-os folder for one of my team&#x27;s domains: https://github.com/rendis/knowledge-os
+
+1. Read its README. Then ask me where the folder goes, what the domain covers, in which folder I keep my clones and which of them belong to it, where its live data is (tracker, logs, databases), in which language we write the cases, and whether to check the code with Railguard, for which languages and agents.
+2. Create it with my answers: `curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh | bash -s -- &lt;folder&gt; --clones &lt;clones&gt;`, followed by `--no-railguard` or by `--railguard -- &lt;languages&gt; --harness &lt;agents&gt;`.
+3. Open the new folder and follow its AGENTS.md. Fill in the domain and its live sources with what I tell you, and REPOSITORIES.md from the clones of this domain. If you do not know something, ask me or leave it marked: do not invent it.
+4. Show me what you created and what is missing. Do not commit until I say so.</code></pre>
+          <button class="copy" aria-label="Copy the prompt"></button>
+        </div>
+      </div>
+      <div class="split">
+        <div>
+          <h3 data-es="O hazlo tú">Or do it yourself</h3>
+          <p data-es="Este comando te pregunta lo mismo y crea la carpeta. Más adelante, el mismo la actualiza. No hace ningún commit: revisas el resultado con git diff.">This command asks you the same and creates the folder. Later, the same one updates it. It commits nothing: review the result with git diff.</p>
+        </div>
+        <div>
+          <div class="command">
+            <pre><code>curl -fsSL https://raw.githubusercontent.com/rendis/knowledge-os/main/setup.sh | bash -s -- <span>~/domains/payments</span></code></pre>
+            <button class="copy" aria-label="Copy command"></button>
+          </div>
+          <p class="hint"><a href="https://github.com/rendis/knowledge-os#create-or-update-a-domain" data-es="Sin preguntas, con opciones">Without questions, with options</a></p>
+          <span class="sr-only" role="status"></span>
+        </div>
       </div>
     </section>
   </main>
